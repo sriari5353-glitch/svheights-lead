@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { PhoneInput } from '@/components/PhoneInput';
@@ -178,17 +177,6 @@ export const LeadForm: React.FC<LeadFormProps> = ({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
-        <Label htmlFor="name">Name *</Label>
-        <Input
-          id="name"
-          value={formData.name}
-          onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-          placeholder="Enter lead name"
-          required
-        />
-      </div>
-
-      <div>
         <div className="flex items-center justify-between">
           <Label htmlFor="phone">{isAbroad ? 'Abroad Phone Number *' : 'Phone Number *'}</Label>
           <Button
@@ -226,6 +214,17 @@ export const LeadForm: React.FC<LeadFormProps> = ({
         {phoneError && (
           <p className="text-sm text-red-600 mt-1">{phoneError}</p>
         )}
+      </div>
+
+      <div>
+        <Label htmlFor="name">Name *</Label>
+        <Input
+          id="name"
+          value={formData.name}
+          onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+          placeholder="Enter lead name"
+          required
+        />
       </div>
 
       <div>
@@ -271,46 +270,6 @@ export const LeadForm: React.FC<LeadFormProps> = ({
             <SelectItem value="Other">Other</SelectItem>
           </SelectContent>
         </Select>
-      </div>
-
-      <div>
-        <Label htmlFor="sourceDetails">Extra Notes (Source Details)</Label>
-        <Input
-          id="sourceDetails"
-          value={formData.sourceDetails}
-          onChange={(e) => setFormData(prev => ({ ...prev, sourceDetails: e.target.value }))}
-          placeholder="Add additional information about the source"
-        />
-      </div>
-
-
-      <div>
-        <Label htmlFor="feedback">Feedback</Label>
-        <Select
-          value={formData.feedback}
-          onValueChange={(value: Feedback) => setFormData(prev => ({ ...prev, feedback: value }))}
-        >
-          <SelectTrigger>
-            <SelectValue placeholder="Select feedback (optional)" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="Prospect">Prospect</SelectItem>
-            <SelectItem value="Follow-up">Follow-up</SelectItem>
-            <SelectItem value="Visited">Visited</SelectItem>
-            <SelectItem value="Rejected">Rejected</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div>
-        <Label htmlFor="notes">Notes</Label>
-        <Textarea
-          id="notes"
-          value={formData.notes}
-          onChange={(e) => setFormData(prev => ({ ...prev, notes: e.target.value }))}
-          placeholder="Add any notes about this lead"
-          rows={3}
-        />
       </div>
 
       <Button type="submit" className="w-full">

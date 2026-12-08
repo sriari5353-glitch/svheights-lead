@@ -28,6 +28,13 @@ import { LeadForm } from "@/components/LeadForm";
 import DataUpload, { DownloadDataButton } from "@/components/DataUpload";
 import LeadCategorySelect from "@/components/LeadCategorySelect";
 import { ratingToCategory, categoryBadgeClasses } from "@/utils/ratingUtils";
+import {
+  filterLeadsByWhatsAppCategories,
+  getWhatsAppBroadcastCategory,
+  personalizeWhatsAppMessage,
+  WHATSAPP_BROADCAST_CATEGORIES,
+  type WhatsAppBroadcastCategory,
+} from "@/utils/whatsappUtils";
 import { supabase } from "@/integrations/supabase/client";
 
 // Options
@@ -1221,19 +1228,48 @@ function ContactsSection({ activeFeedbacks, selectedLeadId }: {activeFeedbacks: 
 
 }
 
-function BulkWhatsApp({ selectedIds, clearSelection, allLeads }: {selectedIds: string[];clearSelection: () => void;allLeads?: any[];}) {
+function BulkWhatsApp({ selectedIds, clearSelection, allLeads }: {selectedIds: string[];clearSelection: () => void;allLeads?: Lead[];}) {
   const { sendWhatsAppNow, scheduleWhatsApp, whatsappHistory } = useCRM();
   const [message, setMessage] = useState("");
   const [mode, setMode] = useState<"now" | "schedule">("now");
   const [when, setWhen] = useState<string>("");
+  const [selectedCategories, setSelectedCategories] = useState<WhatsAppBroadcastCategory[]>([...WHATSAPP_BROADCAST_CATEGORIES]);
+  const categoryGroupId = React.useId();
 
-  const getAllLeadIds = () => allLeads ? allLeads.map((lead) => lead.id) : [];
+  const categoryLeads = useMemo(
+    () => filterLeadsByWhatsAppCategories(allLeads ?? [], selectedCategories),
+    [allLeads, selectedCategories],
+  );
+  const categoryCounts = useMemo(() => {
+    const counts: Record<WhatsAppBroadcastCategory, number> = { Cold: 0, Warm: 0, Hot: 0, Uncategorized: 0 };
+    (allLeads ?? []).forEach((lead) => {
+      counts[getWhatsAppBroadcastCategory(lead.rating)] += 1;
+    });
+    return counts;
+  }, [allLeads]);
+  const previewLead = categoryLeads[0];
+  const previewMessage = previewLead ? personalizeWhatsAppMessage(message, previewLead.name) : "";
 
-  const act = (useAllContacts = false) => {
-    const targetIds = useAllContacts ? getAllLeadIds() : selectedIds;
+  const toggleCategory = (category: WhatsAppBroadcastCategory, checked: boolean) => {
+    setSelectedCategories((current) => checked
+      ? [...current, category]
+      : current.filter((item) => item !== category));
+  };
+
+  const reset = () => {
+    setMessage("");
+    setWhen("");
+    setSelectedCategories([...WHATSAPP_BROADCAST_CATEGORIES]);
+  };
+
+  const act = (useCategories = false) => {
+    const targetIds = useCategories ? categoryLeads.map((lead) => lead.id) : selectedIds;
 
     if (!targetIds.length) {
-      toast({ title: useAllContacts ? "No contacts available" : "Select contacts first", variant: "destructive" });
+      toast({
+        title: useCategories ? "No contacts in the selected categories" : "Select contacts first",
+        variant: "destructive",
+      });
       return;
     }
     if (!message.trim()) {
@@ -1242,14 +1278,14 @@ function BulkWhatsApp({ selectedIds, clearSelection, allLeads }: {selectedIds: s
     }
     if (mode === "now") {
       sendWhatsAppNow(targetIds, message.trim());
-      if (!useAllContacts) clearSelection();
+      if (!useCategories) clearSelection();
     } else {
       if (!when) {
         toast({ title: "Pick date & time", variant: "destructive" });
         return;
       }
       scheduleWhatsApp({ datetime: new Date(when).toISOString(), message: message.trim(), leadIds: targetIds });
-      if (!useAllContacts) clearSelection();
+      if (!useCategories) clearSelection();
       setMessage("");
       setWhen("");
     }
@@ -1260,11 +1296,49 @@ function BulkWhatsApp({ selectedIds, clearSelection, allLeads }: {selectedIds: s
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><MessageSquare className="h-5 w-5" /> WhatsApp Bulk Sender</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-4">
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-medium">Contact categories</legend>
+          <div className="flex flex-wrap gap-x-5 gap-y-3">
+            {WHATSAPP_BROADCAST_CATEGORIES.map((category) => {
+              const checkboxId = `${categoryGroupId}-${category}`;
+              return (
+                <div key={category} className="flex items-center gap-2">
+                  <Checkbox
+                    id={checkboxId}
+                    checked={selectedCategories.includes(category)}
+                    onCheckedChange={(checked) => toggleCategory(category, checked === true)}
+                  />
+                  <Label htmlFor={checkboxId} className="cursor-pointer font-normal">
+                    {category} ({categoryCounts[category]})
+                  </Label>
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Send now opens each selected contact's chat with a random 5–20 second gap.
+          </p>
+        </fieldset>
+
         <div className="grid gap-2">
-          <Label>Message</Label>
-          <Textarea rows={3} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Type your message..." />
+          <Label htmlFor={`${categoryGroupId}-message`}>Message</Label>
+          <Textarea
+            id={`${categoryGroupId}-message`}
+            rows={3}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="Hello {name}, we have an update for you..."
+          />
+          <p className="text-xs text-muted-foreground">Use {"{name}"} to insert each contact's actual name.</p>
+          {message && previewLead &&
+            <div className="rounded-md border bg-muted/40 p-3 text-sm" aria-live="polite">
+              <span className="font-medium">Preview for {previewLead.name}:</span>
+              <p className="mt-1 whitespace-pre-wrap break-words">{previewMessage}</p>
+            </div>
+          }
         </div>
+
         <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <div className="flex items-center gap-3">
             <div className="grid gap-2">
@@ -1284,15 +1358,15 @@ function BulkWhatsApp({ selectedIds, clearSelection, allLeads }: {selectedIds: s
               </div>
             }
           </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={() => {setMessage("");setWhen("");}}>Reset</Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={reset}>Reset</Button>
             {selectedIds.length > 0 &&
             <Button variant="secondary" onClick={() => act(false)}>
-                {mode === "now" ? "Send now" : "Schedule"} ({selectedIds.length})
+                {mode === "now" ? "Send now" : "Schedule"} selected ({selectedIds.length})
               </Button>
             }
             <Button variant="hero" onClick={() => act(true)}>
-              {mode === "now" ? "Send to All" : "Schedule to All"} ({getAllLeadIds().length})
+              {mode === "now" ? "Send now" : "Schedule"} ({categoryLeads.length})
             </Button>
           </div>
         </div>

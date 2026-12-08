@@ -4,6 +4,7 @@ import type { Lead, Reminder, ScheduledMessage, WhatsAppHistory, CRMState, CRMAc
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/context/AuthContext";
 import { addIndiaCode, normalizePhoneNumber, formatPhoneForWhatsApp } from "@/utils/phoneUtils";
+import { getWhatsAppDelayBeforeMessage, personalizeWhatsAppMessage } from "@/utils/whatsappUtils";
 
 const STORAGE_KEY = "svh_leadmate_state_v1";
 
@@ -343,57 +344,60 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [state.reminders, state.schedules]);
 
   const openWhatsAppTabs = (leadIds: string[], message: string) => {
-    console.log("Opening WhatsApp for leads:", leadIds, "with message:", message);
-    
-    const leads = state.leads.filter((l) => leadIds.includes(l.id));
-    
+    const leads = state.leads.filter((lead) => leadIds.includes(lead.id));
+
     if (leads.length === 0) {
       toast({ title: "Error", description: "No valid leads found", variant: "destructive" });
       return;
     }
 
     let successCount = 0;
-    
-    leads.forEach((lead, idx) => {
-      try {
-        // Use the utility function to format phone for WhatsApp
-        const phone = formatPhoneForWhatsApp(lead.phone);
-        console.log(`Opening WhatsApp for ${lead.name} (${lead.phone}) -> formatted: ${phone}`);
-        
-        // Construct the WhatsApp Web URL
-        const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
-        console.log("WhatsApp URL:", whatsappUrl);
-        
-        // Create a temporary anchor element to open WhatsApp
-        // This method is more reliable and avoids popup blockers
-        const link = document.createElement('a');
-        link.href = whatsappUrl;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        
-        // Add a small delay between each click to avoid browser throttling
-        setTimeout(() => {
-          link.click();
-          successCount++;
-          console.log(`WhatsApp opened successfully for ${lead.name}`);
-        }, idx * 100); // 100ms delay between each
-        
-      } catch (error) {
-        console.error(`Error opening WhatsApp for ${lead.name}:`, error);
-        toast({ 
-          title: "WhatsApp Error", 
-          description: `Failed to open WhatsApp for ${lead.name}`, 
-          variant: "destructive" 
-        });
-      }
+    toast({
+      title: "WhatsApp broadcast started",
+      description: leads.length === 1
+        ? `Opening a chat for ${leads[0].name}.`
+        : `Opening ${leads.length} chats with a random 5–20 second gap. Keep this page open and allow multiple tabs if asked.`,
     });
-    
-    if (successCount > 0) {
-      toast({ 
-        title: "WhatsApp Opened", 
-        description: `Successfully opened ${successCount} WhatsApp chat${successCount !== 1 ? 's' : ''} in new tab${successCount !== 1 ? 's' : ''}.` 
-      });
-    }
+
+    const openNextChat = (index: number) => {
+      const lead = leads[index];
+      if (!lead) {
+        toast({
+          title: "WhatsApp broadcast finished",
+          description: `Opened ${successCount} of ${leads.length} WhatsApp chats.`,
+        });
+        return;
+      }
+
+      const delay = getWhatsAppDelayBeforeMessage(index);
+      window.setTimeout(() => {
+        try {
+          const phone = formatPhoneForWhatsApp(lead.phone);
+          const personalizedMessage = personalizeWhatsAppMessage(message, lead.name);
+          const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(personalizedMessage)}`;
+
+          // Programmatic anchor clicks avoid the browser response-blocking issue
+          // encountered with repeated window.open calls.
+          const link = document.createElement("a");
+          link.href = whatsappUrl;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.click();
+          successCount += 1;
+        } catch (error) {
+          console.error(`Error opening WhatsApp for ${lead.name}:`, error);
+          toast({
+            title: "WhatsApp Error",
+            description: `Failed to open WhatsApp for ${lead.name}`,
+            variant: "destructive",
+          });
+        }
+
+        openNextChat(index + 1);
+      }, delay);
+    };
+
+    openNextChat(0);
   };
 
   const value: CRMContextValue = useMemo(() => ({

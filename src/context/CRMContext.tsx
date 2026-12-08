@@ -6,6 +6,9 @@ import { useAuth } from "@/context/AuthContext";
 import { addIndiaCode, normalizePhoneNumber, formatPhoneForWhatsApp } from "@/utils/phoneUtils";
 import { getWhatsAppDelayBeforeMessage, personalizeWhatsAppMessage } from "@/utils/whatsappUtils";
 
+export type WhatsAppProgressStatus = "waiting" | "sending" | "sent" | "failed";
+export type WhatsAppProgressHandler = (leadId: string, status: WhatsAppProgressStatus) => void;
+
 const STORAGE_KEY = "svh_leadmate_state_v1";
 
 const initialState: CRMState = {
@@ -80,7 +83,7 @@ interface CRMContextValue extends CRMState {
   updateReminder: (reminder: Reminder) => Promise<{ ok: boolean; error?: string }>;
   deleteReminder: (id: string) => void;
 
-  sendWhatsAppNow: (leadIds: string[], message: string) => void;
+  sendWhatsAppNow: (leadIds: string[], message: string, onProgress?: WhatsAppProgressHandler) => void;
   scheduleWhatsApp: (payload: Omit<ScheduledMessage, "id">) => void;
 
   getCounts: () => { total: number; prospect: number; followup: number; visited: number; rejected: number };
@@ -343,7 +346,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => timers.forEach((t) => clearTimeout(t));
   }, [state.reminders, state.schedules]);
 
-  const openWhatsAppTabs = (leadIds: string[], message: string) => {
+  const openWhatsAppTabs = (leadIds: string[], message: string, onProgress?: WhatsAppProgressHandler) => {
     const leads = state.leads.filter((lead) => leadIds.includes(lead.id));
 
     if (leads.length === 0) {
@@ -356,7 +359,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       title: "WhatsApp broadcast started",
       description: leads.length === 1
         ? `Opening a chat for ${leads[0].name}.`
-        : `Opening ${leads.length} chats with a random 5–20 second gap. Keep this page open and allow multiple tabs if asked.`,
+        : `Opening ${leads.length} chats with a random 2–5 second gap. Keep this page open and allow multiple tabs if asked.`,
     });
 
     const openNextChat = (index: number) => {
@@ -370,6 +373,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       const delay = getWhatsAppDelayBeforeMessage(index);
+      onProgress?.(lead.id, index === 0 ? "sending" : "waiting");
       window.setTimeout(() => {
         try {
           const phone = formatPhoneForWhatsApp(lead.phone);
@@ -384,6 +388,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           link.rel = "noopener noreferrer";
           link.click();
           successCount += 1;
+          onProgress?.(lead.id, "sent");
         } catch (error) {
           console.error(`Error opening WhatsApp for ${lead.name}:`, error);
           toast({
@@ -391,6 +396,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             description: `Failed to open WhatsApp for ${lead.name}`,
             variant: "destructive",
           });
+          onProgress?.(lead.id, "failed");
         }
 
         openNextChat(index + 1);
@@ -673,8 +679,8 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
     },
 
-    sendWhatsAppNow: (leadIds, message) => {
-      openWhatsAppTabs(leadIds, message);
+    sendWhatsAppNow: (leadIds, message, onProgress) => {
+      openWhatsAppTabs(leadIds, message, onProgress);
       if (!user?.id) {
         toast({ title: "Auth required", description: "Please sign in again.", variant: "destructive" });
         return;

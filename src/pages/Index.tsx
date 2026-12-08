@@ -29,6 +29,7 @@ import DataUpload, { DownloadDataButton } from "@/components/DataUpload";
 import LeadCategorySelect from "@/components/LeadCategorySelect";
 import { ratingToCategory, categoryBadgeClasses } from "@/utils/ratingUtils";
 import {
+  buildWhatsAppGreetingUrl,
   filterLeadsByWhatsAppCategories,
   getWhatsAppBroadcastCategories,
   personalizeWhatsAppMessage,
@@ -1100,13 +1101,21 @@ function ContactsSection({ activeFeedbacks, selectedLeadId }: {activeFeedbacks: 
                          <TableCell className="font-medium">
                            <div className="flex items-start gap-3">
                              <div className="flex-1">
-                               <div className={`rounded px-2 py-1 ${
+                               <div className="flex items-center gap-1">
+                                 <button
+                                   onClick={() => window.open(buildWhatsAppGreetingUrl(l.phone, l.name), '_blank')}
+                                   className="p-1 hover:bg-green-100 rounded transition-colors shrink-0"
+                                   title="Message on WhatsApp">
+                                   <MessageSquare className="h-4 w-4 text-green-600" />
+                                 </button>
+                                 <div className={`rounded px-2 py-1 ${
                           l.feedback === "Prospect" ? "bg-accent text-accent-foreground" :
                           l.feedback === "Follow-up" ? "bg-warning text-warning-foreground" :
                           l.feedback === "Visited" ? "bg-success text-success-foreground" :
                           l.feedback === "Rejected" ? "bg-destructive text-destructive-foreground" :
                           ""}`
                           }>{l.name}</div>
+                               </div>
                                {!l.leadDate && (
                                  <Badge variant="warning" className="mt-1">No Lead Date</Badge>
                                )}

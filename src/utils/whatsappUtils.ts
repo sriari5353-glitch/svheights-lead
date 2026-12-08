@@ -37,6 +37,17 @@ export const personalizeWhatsAppMessage = (message: string, leadName: string): s
   message.replace(/\{name\}|\[name\]/gi, leadName);
 
 /**
+ * WhatsApp deep link for one contact: opens wa.me with the number (digits only,
+ * no +, spaces or dashes) and a "Hello <name>" greeting already typed in.
+ * The name is URL encoded so spaces and symbols survive.
+ */
+export const buildWhatsAppGreetingUrl = (phone: string, name: string): string => {
+  const digits = String(phone || "").replace(/[^0-9]/g, "");
+  const greeting = `Hello ${String(name || "").trim()}`.trim();
+  return `https://wa.me/${digits}?text=${encodeURIComponent(greeting)}`;
+};
+
+/**
  * The first chat opens immediately. Every later chat waits a random whole
  * number of seconds from 2 through 5 after the previous chat was opened.
  */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  buildWhatsAppGreetingUrl,
   filterLeadsByWhatsAppCategories,
   getWhatsAppDelayBeforeMessage,
   personalizeWhatsAppMessage,
@@ -49,5 +50,18 @@ describe("WhatsApp safe-delivery spacing", () => {
   });
   it("uses a 5 second maximum gap", () => {
     expect(getWhatsAppDelayBeforeMessage(1, () => 0.999999)).toBe(5000);
+  });
+});
+
+describe("WhatsApp greeting link", () => {
+  it("keeps digits only in the number and URL-encodes the name", () => {
+    expect(buildWhatsAppGreetingUrl("+91 98765-43210", "Priya Sharma")).toBe(
+      "https://wa.me/919876543210?text=Hello%20Priya%20Sharma",
+    );
+  });
+  it("drops symbols from a pasted international number", () => {
+    expect(buildWhatsAppGreetingUrl("+1 (415) 555-0132", "Ravi")).toBe(
+      "https://wa.me/14155550132?text=Hello%20Ravi",
+    );
   });
 });

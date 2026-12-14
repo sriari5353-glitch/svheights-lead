@@ -3,7 +3,9 @@ import {
   buildWhatsAppChatUrl,
   buildWhatsAppGreetingUrl,
   getWhatsAppLinkProps,
-  getWhatsAppDevice,
+  getWhatsAppDigits,
+  isValidWhatsAppPhone,
+  openDirectWhatsApp,
   filterLeadsByWhatsAppCategories,
   getWhatsAppDelayBeforeMessage,
   personalizeWhatsAppMessage,
@@ -56,87 +58,65 @@ describe("WhatsApp safe-delivery spacing", () => {
   });
 });
 
-describe("WhatsApp greeting link", () => {
-  it("adds 91 to a domestic number for a direct chat without a message", () => {
-    expect(buildWhatsAppChatUrl("99515-03729")).toBe("https://web.whatsapp.com/send?phone=919951503729");
+describe("WhatsApp direct chat uses the exact saved number", () => {
+  it("keeps whichever country code was saved and removes only formatting", () => {
+    expect(getWhatsAppDigits("+91 9876543210")).toBe("919876543210");
+    expect(getWhatsAppDigits("+1 9876543210")).toBe("19876543210");
+    expect(getWhatsAppDigits("+44 9876543210")).toBe("449876543210");
+    expect(getWhatsAppDigits("+971 (98765) 432-10")).toBe("9719876543210");
   });
-  it("strips symbols without duplicating the Indian country code", () => {
-    expect(buildWhatsAppChatUrl("+91 (99515) 03729")).toBe("https://web.whatsapp.com/send?phone=919951503729");
+  it("never adds 91 to a number saved without a country code", () => {
+    expect(getWhatsAppDigits("99515-03729")).toBe("9951503729");
+    expect(buildWhatsAppChatUrl("9951503729")).toBe("https://api.whatsapp.com/send?phone=9951503729");
   });
-  it("removes a domestic trunk prefix before adding 91", () => {
-    expect(buildWhatsAppChatUrl("09951503729")).toBe("https://web.whatsapp.com/send?phone=919951503729");
+  it("accepts 8 to 15 digits only", () => {
+    expect(isValidWhatsAppPhone("1234567")).toBe(false);
+    expect(isValidWhatsAppPhone("12345678")).toBe(true);
+    expect(isValidWhatsAppPhone("123456789012345")).toBe(true);
+    expect(isValidWhatsAppPhone("1234567890123456")).toBe(false);
+    expect(isValidWhatsAppPhone("")).toBe(false);
   });
-  it("keeps an explicit abroad country code", () => {
-    expect(buildWhatsAppChatUrl("+44 7700 900123")).toBe("https://web.whatsapp.com/send?phone=447700900123");
-  });
-  it("converts an international dialing prefix to a direct-chat number", () => {
-    expect(buildWhatsAppChatUrl("0044 7700 900123")).toBe("https://web.whatsapp.com/send?phone=447700900123");
-  });
-  it("uses the same Indian normalization and encodes greeting symbols", () => {
-    expect(buildWhatsAppGreetingUrl("9951503729", "Ravi & Priya")).toBe(
-      "https://web.whatsapp.com/send?phone=919951503729&text=Hello%20Ravi%20%26%20Priya",
+  it("adds the URL-encoded message for the chat button", () => {
+    expect(buildWhatsAppGreetingUrl("+91 98765-43210", "Ravi & Priya")).toBe(
+      "https://api.whatsapp.com/send?phone=919876543210&text=Hello%20Ravi%20%26%20Priya",
     );
-  });
-  it("keeps digits only in the number and URL-encodes the name", () => {
-    expect(buildWhatsAppGreetingUrl("+91 98765-43210", "Priya Sharma")).toBe(
-      "https://web.whatsapp.com/send?phone=919876543210&text=Hello%20Priya%20Sharma",
-    );
-  });
-  it("drops symbols from a pasted international number", () => {
-    expect(buildWhatsAppGreetingUrl("+1 (415) 555-0132", "Ravi")).toBe(
-      "https://web.whatsapp.com/send?phone=14155550132&text=Hello%20Ravi",
-    );
-  });
-  it("gives every lead-row control a real new-tab link that does not trigger the row click", () => {
-    const stopped = [];
-    const event = { stopPropagation: () => stopped.push("propagation") };
-    const chat = getWhatsAppLinkProps("+91 99515-03729");
-    const greeting = getWhatsAppLinkProps("(99515) 03729", "Hello Ravi");
-    expect(chat.href).toBe("https://web.whatsapp.com/send?phone=919951503729");
-    expect(greeting.href).toBe("https://web.whatsapp.com/send?phone=919951503729&text=Hello%20Ravi");
-    expect(chat.target).toBe("_blank");
-    expect(chat.rel).toBe("noopener noreferrer");
-    chat.onClick(event);
-    expect(stopped).toEqual(["propagation"]);
   });
 });
 
-describe("WhatsApp device routing", () => {
-  it("detects Android phones and tablets", () => {
-    expect(getWhatsAppDevice({ userAgent: "Mozilla/5.0 (Linux; Android 14)" })).toBe("mobile");
+describe("shared WhatsApp click action", () => {
+  const run = (phone, message) => {
+    const calls = { opened: [], alerts: [], stopped: 0, prevented: 0 };
+    globalThis.window = {
+      open: (...args) => calls.opened.push(args),
+      alert: (text) => calls.alerts.push(text),
+    };
+    const event = { preventDefault: () => calls.prevented++, stopPropagation: () => calls.stopped++ };
+    return { calls, event, phone, message };
+  };
+  it("opens the direct chat in a new tab and blocks the row click", () => {
+    const { calls, event } = run();
+    expect(openDirectWhatsApp(event, "+44 7700 900123", "Hello Ravi")).toBe(true);
+    expect(calls.opened).toEqual([
+      ["https://api.whatsapp.com/send?phone=447700900123&text=Hello%20Ravi", "_blank", "noopener,noreferrer"],
+    ]);
+    expect(calls.prevented).toBe(1);
+    expect(calls.stopped).toBe(1);
   });
-  it("detects iPhones and iPads", () => {
-    for (const device of ["iPhone", "iPad", "iPod"]) {
-      expect(getWhatsAppDevice({ userAgent: `Mozilla/5.0 (${device})` })).toBe("mobile");
-    }
+  it("asks to verify a number that is too short instead of opening WhatsApp", () => {
+    const { calls, event } = run();
+    expect(openDirectWhatsApp(event, "12345")).toBe(false);
+    expect(calls.opened).toEqual([]);
+    expect(calls.alerts).toEqual(["Please verify the saved mobile number."]);
   });
-  it("detects iPad desktop mode without mistaking a Mac for a tablet", () => {
-    expect(getWhatsAppDevice({ userAgent: "Mozilla/5.0 (Macintosh)", maxTouchPoints: 5 })).toBe("mobile");
-    expect(getWhatsAppDevice({ userAgent: "Mozilla/5.0 (Macintosh)", maxTouchPoints: 0 })).toBe("desktop");
-  });
-  it("keeps Windows touch computers on WhatsApp Web", () => {
-    expect(getWhatsAppDevice({ userAgent: "Mozilla/5.0 (Windows NT 10.0)", maxTouchPoints: 10 })).toBe("desktop");
-  });
-  it("mobile name and chat controls keep the recipient and use native same-window navigation", () => {
-    const props = getWhatsAppLinkProps("99515-03729", undefined, "mobile");
-    expect(props.href).toBe("whatsapp://send?phone=919951503729");
-    expect(props.target).toBe("_self");
-  });
-  it("mobile greeting retains the recipient and encoded message without triggering a parent click", () => {
-    const props = getWhatsAppLinkProps("+91 (99515) 03729", "Hello Ravi & Priya", "mobile");
-    expect(props.href).toBe("whatsapp://send?phone=919951503729&text=Hello%20Ravi%20%26%20Priya");
-    let stopped = false;
-    props.onClick({ stopPropagation: () => { stopped = true; } });
-    expect(stopped).toBe(true);
-  });
-  it("desktop greeting opens the browser chat directly", () => {
-    const props = getWhatsAppLinkProps("9951503729", "Hello Ravi", "desktop");
-    expect(props.href).toBe("https://web.whatsapp.com/send?phone=919951503729&text=Hello%20Ravi");
-    expect(props.target).toBe("_blank");
-  });
-  it("retains an explicit universal-link fallback", () => {
-    expect(buildWhatsAppChatUrl("9951503729", "Hello Ravi", "universal")).toBe(
-      "https://wa.me/919951503729?text=Hello%20Ravi",
-    );
+  it("lead name and chat button run the same action on the same number", () => {
+    const { calls, event } = run();
+    const name = getWhatsAppLinkProps("+91 99515-03729");
+    const chat = getWhatsAppLinkProps("+91 99515-03729", "Hello Ravi");
+    expect(name.href).toBe("https://api.whatsapp.com/send?phone=919951503729");
+    expect(chat.href).toBe("https://api.whatsapp.com/send?phone=919951503729&text=Hello%20Ravi");
+    name.onClick(event);
+    chat.onClick(event);
+    expect(calls.opened.map((c) => c[0])).toEqual([name.href, chat.href]);
+    expect(calls.stopped).toBe(2);
   });
 });

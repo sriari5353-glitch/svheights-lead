@@ -1,4 +1,4 @@
 # Project architecture
 
-- Every lead-row WhatsApp control (name, greeting button, chat icon) is a real `<a>` spread with `getWhatsAppLinkProps` from `whatsappUtils`, so all share one click-to-chat URL builder and normalization (domestic numbers get the country code, explicit international codes are kept); never use `window.open`, share or contact-picker flows there, because script-opened tabs are popup-blocked and miss the app handoff on phones and tablets.
-- Resolve WhatsApp destinations centrally by device: desktop uses WhatsApp Web, mobile (including desktop-mode iPads) uses the native app scheme with same-window anchors; this bypasses the intermediate landing page without dropping recipient or message parameters.
+- Every WhatsApp chat (lead name, greeting button, chat icon, bulk and scheduled sends) builds its address with `buildWhatsAppChatUrl` in `whatsappUtils`, and lead-row controls are `<a>` elements spread with `getWhatsAppLinkProps`, whose click runs the shared `openDirectWhatsApp`; one path keeps number handling and the destination identical everywhere.
+- WhatsApp numbers are the saved lead phone with non-digits removed and nothing else: no country code is added, replaced or inferred, because the user requires the exact saved number; never use share or contact-picker flows.

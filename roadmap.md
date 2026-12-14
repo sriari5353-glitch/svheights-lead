@@ -1,5 +1,4 @@
-# Device-aware WhatsApp Links
+# WhatsApp direct chat with the exact saved number
 
-- [x] Route lead-name, greeting, and chat links to the app on mobile and WhatsApp Web on desktop.
-- [x] Test device detection, recipient normalization, message encoding, and click isolation (25 tests pass; preview build OK).
-- [ ] Verify real signed-in lead clicks and phone-app handoff — blocked: this user-managed Supabase backend cannot provide a test session, and native WhatsApp is unavailable in the sandbox.
+- [x] One shared action for lead name, greeting button and chat icon; saved number used as-is (formatting removed only).
+- [ ] Confirm on a real phone/computer that the chat opens without "Searching" - needs the user's device and WhatsApp account.

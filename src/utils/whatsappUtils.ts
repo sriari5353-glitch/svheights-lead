@@ -37,64 +37,55 @@ export const personalizeWhatsAppMessage = (message: string, leadName: string): s
   message.replace(/\{name\}|\[name\]/gi, leadName);
 
 /**
- * Digits-only WhatsApp number with a country code: symbols are removed and a
- * 10-digit Indian number gets 91. Explicit abroad country codes are kept.
+ * The saved number with only formatting removed. The country code is whatever
+ * was saved on the lead: nothing is added, replaced or assumed.
  */
-export const normalizeWhatsAppPhone = (phone: string): string => {
-  const raw = String(phone || "").trim();
-  let digits = raw.replace(/[^0-9]/g, "");
-  if (raw.startsWith("00")) digits = digits.slice(2);
-  else if (!raw.startsWith("+")) {
-    if (/^0\d{10}$/.test(digits)) digits = digits.slice(1);
-    if (/^\d{10}$/.test(digits)) digits = `91${digits}`;
-  }
-  return digits;
+export const getWhatsAppDigits = (phone: string): string => String(phone || "").replace(/\D/g, "");
+
+/** A full international number is 8 to 15 digits. */
+export const isValidWhatsAppPhone = (phone: string): boolean => {
+  const digits = getWhatsAppDigits(phone);
+  return digits.length >= 8 && digits.length <= 15;
 };
 
-export type WhatsAppDevice = "mobile" | "desktop" | "universal";
-
-/** Includes iPads that advertise a desktop browser user agent. */
-export const getWhatsAppDevice = (
-  browser: { userAgent: string; maxTouchPoints?: number } | undefined =
-    typeof navigator === "undefined" ? undefined : navigator,
-): WhatsAppDevice => {
-  if (!browser) return "desktop";
-  return /Android|iPhone|iPad|iPod/i.test(browser.userAgent) ||
-    (/Macintosh/i.test(browser.userAgent) && (browser.maxTouchPoints ?? 0) > 1)
-    ? "mobile" : "desktop";
-};
-
-/** Bypass the landing page while keeping the recipient in every destination. */
-export const buildWhatsAppChatUrl = (
-  phone: string,
-  message?: string,
-  device: WhatsAppDevice = getWhatsAppDevice(),
-): string => {
-  const number = normalizeWhatsAppPhone(phone);
-  const base = device === "mobile" ? `whatsapp://send?phone=${number}`
-    : device === "desktop" ? `https://web.whatsapp.com/send?phone=${number}`
-    : `https://wa.me/${number}`;
+export const buildWhatsAppChatUrl = (phone: string, message?: string): string => {
+  const base = `https://api.whatsapp.com/send?phone=${getWhatsAppDigits(phone)}`;
   const text = String(message || "").trim();
-  return text ? `${base}${device === "universal" ? "?" : "&"}text=${encodeURIComponent(text)}` : base;
+  return text ? `${base}&text=${encodeURIComponent(text)}` : base;
 };
 
-export const buildWhatsAppGreetingUrl = (phone: string, name: string, device?: WhatsAppDevice): string =>
-  buildWhatsAppChatUrl(phone, `Hello ${String(name || "").trim()}`, device);
+export const buildWhatsAppGreetingUrl = (phone: string, name: string): string =>
+  buildWhatsAppChatUrl(phone, `Hello ${String(name || "").trim()}`);
 
-type ClickLikeEvent = { stopPropagation: () => void };
+type ClickLikeEvent = { preventDefault?: () => void; stopPropagation?: () => void };
+
+/** The one action behind every lead WhatsApp control: opens the direct chat for the saved number. */
+export const openDirectWhatsApp = (
+  event: ClickLikeEvent | null | undefined,
+  rawPhone: string,
+  message = "",
+): boolean => {
+  event?.preventDefault?.();
+  event?.stopPropagation?.();
+  if (!isValidWhatsAppPhone(rawPhone)) {
+    window.alert("Please verify the saved mobile number.");
+    return false;
+  }
+  window.open(buildWhatsAppChatUrl(rawPhone, message), "_blank", "noopener,noreferrer");
+  return true;
+};
 
 /**
- * Props for the real <a> link every lead-row WhatsApp control renders. A real link
- * (not window.open) preserves native navigation. Mobile links use the current
- * window for app handoff; desktop links open WhatsApp Web in a new tab.
+ * Props for the <a> every lead-row WhatsApp control renders: the href is the
+ * same direct-chat address, and the click runs openDirectWhatsApp.
  */
-export const getWhatsAppLinkProps = (
-  phone: string, message?: string, device: WhatsAppDevice = getWhatsAppDevice(),
-) => ({
-  href: buildWhatsAppChatUrl(phone, message, device),
-  target: device === "mobile" ? "_self" : "_blank",
+export const getWhatsAppLinkProps = (phone: string, message?: string) => ({
+  href: buildWhatsAppChatUrl(phone, message),
+  target: "_blank",
   rel: "noopener noreferrer",
-  onClick: (event: ClickLikeEvent) => event.stopPropagation(),
+  onClick: (event: ClickLikeEvent) => {
+    openDirectWhatsApp(event, phone, message);
+  },
 });
 
 /**

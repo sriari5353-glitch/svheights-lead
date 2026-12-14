@@ -764,171 +764,258 @@ function prependTimestampedNote(existingNotes: string | undefined, newNote: stri
   return existingNotes ? `${timestampedNote}\n\n${existingNotes}` : timestampedNote;
 }
 
-// The saved contact shown under a reminder: same data, links and actions as the Contacts list.
-function ReminderContactProfile({ leadId, reminder }: {leadId: string;reminder?: Reminder;}) {
-  const { leads, updateLead, deleteLead } = useCRM();
+// The Contacts list header; Reminders reuses it so both tables always look the same.
+function ContactsTableHead({ checkbox }: {checkbox?: React.ReactNode;}) {
+  return (
+    <TableHeader>
+                 <TableRow>
+                   {checkbox !== undefined && <TableHead className="w-10">{checkbox}</TableHead>}
+                   <TableHead>Name</TableHead>
+                   <TableHead className="min-w-[200px] md:min-w-[300px]">
+                     <div className="flex items-center gap-2">
+                       Notes
+                       <CalendarIcon className="h-4 w-4 text-muted-foreground" />
+                     </div>
+                   </TableHead>
+                   <TableHead className="hidden lg:table-cell">Category</TableHead>
+                   <TableHead className="hidden lg:table-cell">Feedback</TableHead>
+                   <TableHead className="text-right">Actions</TableHead>
+                 </TableRow>
+              </TableHeader>);
+
+}
+
+// One contact drawn as in the Contacts list; Reminders reuses it so both always look the same.
+function ContactRows({ l, rowId, highlighted, selected, onSelectedChange, detailsOpen, onToggleDetails, onEdit, extraDetails }: {
+  l: Lead;
+  rowId?: string;
+  highlighted?: boolean;
+  selected?: boolean;
+  /** Without it the selection column is left out. */
+  onSelectedChange?: (selected: boolean) => void;
+  detailsOpen: boolean;
+  onToggleDetails: () => void;
+  onEdit: (lead: Lead) => void;
+  /** Shown after the source and lead date when the details are open. */
+  extraDetails?: React.ReactNode;
+}) {
+  const { updateLead, deleteLead } = useCRM();
+  const handleRatingChange = (_leadId: string, rating: number) => updateLead({ ...l, rating });
+  const handleNotesUpdate = (_leadId: string, newNotes: string) => {
+    if (newNotes.trim()) updateLead({ ...l, notes: prependTimestampedNote(l.notes, newNotes) });
+  };
+
+  return (
+    <>
+                     <TableRow
+                    key={l.id}
+                    id={rowId}
+                    className={!l.leadDate ? "bg-warning/15 border-l-4 border-warning" : highlighted ? "bg-primary/10" : ""}>
+
+                       {onSelectedChange && <TableCell><Checkbox checked={!!selected} onCheckedChange={(v) => onSelectedChange(Boolean(v))} /></TableCell>}
+                         <TableCell className="font-medium">
+                           <div className="flex items-start gap-3">
+                             <div className="flex-1">
+                               <div className="flex items-center gap-1">
+                                 <Button asChild variant="ghost" size="icon"
+                                   className="h-6 w-6 shrink-0 text-success hover:bg-success/10">
+                                   <a {...getWhatsAppLinkProps(l.phone, `Hello ${l.name}`)}
+                                     title="Message on WhatsApp" aria-label={`Message ${l.name} on WhatsApp`}>
+                                     <MessageSquare className="h-4 w-4" />
+                                   </a>
+                                 </Button>
+                                 <div className={`rounded px-2 py-1 ${
+                          l.feedback === "Prospect" ? "bg-accent text-accent-foreground" :
+                          l.feedback === "Follow-up" ? "bg-warning text-warning-foreground" :
+                          l.feedback === "Visited" ? "bg-success text-success-foreground" :
+                          l.feedback === "Rejected" ? "bg-destructive text-destructive-foreground" :
+                          ""}`
+                          }>
+                                   <a {...getWhatsAppLinkProps(l.phone)}
+                                     className="text-left font-medium hover:underline"
+                                     title="Open WhatsApp chat">{l.name}</a>
+                                 </div>
+                               </div>
+                               {!l.leadDate && (
+                                 <Badge variant="warning" className="mt-1">No Lead Date</Badge>
+                               )}
+                               <div className={`text-sm rounded px-2 py-1 mt-1 ${
+                          l.feedback === "Prospect" ? "bg-accent text-accent-foreground" :
+                          l.feedback === "Follow-up" ? "bg-warning text-warning-foreground" :
+                          l.feedback === "Visited" ? "bg-success text-success-foreground" :
+                          l.feedback === "Rejected" ? "bg-destructive text-destructive-foreground" :
+                          "text-muted-foreground"}`
+                          }>{l.phone}</div>
+                              <div className="flex items-center gap-1 mt-1">
+                                <button
+                              onClick={() => window.open(`tel:${l.phone}`, '_self')}
+                              className="p-1 hover:bg-primary/10 rounded transition-colors"
+                              title="Call">
+
+                                  <Phone className="h-4 w-4 text-primary" />
+                                </button>
+                                <Button asChild variant="ghost" size="icon"
+                              className="h-6 w-6 text-success hover:bg-success/10">
+                                  <a {...getWhatsAppLinkProps(l.phone)}
+                                title="WhatsApp" aria-label={`Open WhatsApp chat with ${l.name}`}>
+                                    <MessageCircle className="h-4 w-4" />
+                                  </a>
+                                </Button>
+                                  <button
+                              onClick={() => onToggleDetails()}
+                              className="p-1 hover:bg-muted rounded transition-colors ml-1 flex items-center gap-1"
+                              title="Show details">
+
+                                    <ChevronDown className={`h-4 w-4 transition-transform ${detailsOpen ? 'rotate-180' : ''}`} />
+                                    {ratingToCategory(l.rating) &&
+                              <span className={`text-xs font-bold px-1.5 py-0.5 rounded-full border ${categoryBadgeClasses(ratingToCategory(l.rating))}`}>
+                                        {ratingToCategory(l.rating)}
+                                      </span>
+                              }
+                                  </button>
+                              </div>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="min-w-[200px] md:min-w-[300px]">
+                          <div className="flex items-start gap-2">
+                            <div className="max-h-24 overflow-y-auto text-sm leading-relaxed whitespace-pre-wrap break-words flex-1 space-y-1">
+                              {(() => {
+                            const parsedNotes = parseTimestampedNotes(l.notes);
+                            if (parsedNotes.length === 0) return <span className="text-muted-foreground">No notes</span>;
+
+                            return parsedNotes.map((note, index) =>
+                            <div key={index} className="border-l-2 border-primary/20 pl-2 py-1">
+                                    {note.timestamp &&
+                              <div className="text-xs text-primary font-medium mb-1">
+                                        {note.timestamp}
+                                      </div>
+                              }
+                                    <div className="text-sm text-foreground">
+                                      {note.content}
+                                    </div>
+                                  </div>
+                            );
+                          })()}
+                            </div>
+                            <NotesCalendarDialog
+                          leadId={l.id}
+                          leadName={l.name}
+                          currentNotes=""
+                          onSave={(notes) => handleNotesUpdate(l.id, notes)} />
+
+                          </div>
+                        </TableCell>
+                       <TableCell className="hidden lg:table-cell">
+                         <LeadCategorySelect
+                        rating={l.rating || 0}
+                        onCategoryChange={(rating) => handleRatingChange(l.id, rating)}
+                        size="sm" />
+
+                       </TableCell>
+                       <TableCell className="hidden lg:table-cell">{getFeedbackBadge(l.feedback)}</TableCell>
+                       <TableCell className="text-right space-x-2">
+                         <Button variant="outline" size="sm" onClick={() => onEdit(l)}>Edit</Button>
+                         <DoubleConfirmDelete onDelete={() => deleteLead(l.id)} />
+                       </TableCell>
+                     </TableRow>
+                     {detailsOpen &&
+                  <TableRow key={`${l.id}-expanded`} className="bg-muted/20">
+                         {onSelectedChange && <TableCell></TableCell>}
+                         <TableCell colSpan={5}>
+                           <div className="py-2 space-y-2 text-sm">
+                             <div className="flex items-center gap-2">
+                               <span className="font-medium">Source:</span>
+                               <span>{l.source}{l.sourceDetails ? ` • ${l.sourceDetails}` : ''}</span>
+                             </div>
+                             {l.leadDate &&
+                        <div className="flex items-center gap-2">
+                                 <CalendarIcon className="h-4 w-4" />
+                                 <span className="font-medium">Lead Date:</span>
+                                 <span>{format(new Date(l.leadDate), "PPP")}</span>
+                               </div>
+                        }
+                             {extraDetails}
+                           </div>
+                         </TableCell>
+                       </TableRow>
+                  }
+    </>);
+
+}
+
+// The saved contact shown in a reminder's dropdown, drawn exactly as a Contacts list row.
+function ReminderContactProfile({ leadId }: {leadId: string;}) {
+  const { leads, updateLead } = useCRM();
   const [editOpen, setEditOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(true);
   const lead = leads.find((l) => l.id === leadId);
 
   if (!lead) {
-    return <div className="text-sm text-muted-foreground">This contact is no longer saved.</div>;
+    return <div className="p-3 text-sm text-muted-foreground">This contact is no longer saved.</div>;
   }
 
-  const notes = parseTimestampedNotes(lead.notes || "");
-  const showDate = (value: string | undefined, pattern: string) => {
+  const showDate = (value: string | undefined) => {
     if (!value) return "—";
     const d = new Date(value);
-    return isNaN(d.getTime()) ? "—" : format(d, pattern);
+    return isNaN(d.getTime()) ? "—" : format(d, "PPp");
   };
-  const labelClass = "text-xs uppercase tracking-wide text-muted-foreground";
 
   return (
-    <div className="space-y-3 text-sm" data-testid="reminder-contact-profile">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <div className={labelClass}>Contact Name</div>
-          <div className="flex items-center gap-1">
-            <Button asChild variant="ghost" size="icon" className="h-6 w-6 shrink-0 text-success hover:bg-success/10">
-              <a {...getWhatsAppLinkProps(lead.phone, `Hello ${lead.name}`)}
-                title="Message on WhatsApp" aria-label={`Message ${lead.name} on WhatsApp`}>
-                <MessageSquare className="h-4 w-4" />
-              </a>
-            </Button>
-            <a {...getWhatsAppLinkProps(lead.phone)}
-              className="text-base font-semibold hover:underline" title="Open WhatsApp chat">{lead.name}</a>
-          </div>
-          <div className={labelClass}>Mobile Number</div>
-          <div className="flex items-center gap-1">
-            <span className="font-medium">{lead.phone}</span>
-            <button
-              type="button"
-              onClick={() => window.open(`tel:${lead.phone}`, '_self')}
-              className="p-1 hover:bg-primary/10 rounded transition-colors"
-              title="Call" aria-label={`Call ${lead.name}`}>
-              <Phone className="h-4 w-4 text-primary" />
-            </button>
-            <Button asChild variant="ghost" size="icon" className="h-6 w-6 text-success hover:bg-success/10">
-              <a {...getWhatsAppLinkProps(lead.phone)}
-                title="WhatsApp" aria-label={`Open WhatsApp chat with ${lead.name}`}>
-                <MessageCircle className="h-4 w-4" />
-              </a>
-            </Button>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit Contact</Button>
-          <DoubleConfirmDelete onDelete={() => deleteLead(lead.id)} />
-        </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="space-y-1">
-          <div className={labelClass}>Category</div>
-          <LeadCategorySelect
-            rating={lead.rating || 0}
-            onCategoryChange={(rating, category) => {
-              updateLead({ ...lead, rating });
-              toast({ title: "Category updated", description: `Marked as ${category}` });
-            }}
-            size="sm" />
-        </div>
-        <div className="space-y-1">
-          <div className={labelClass}>Feedback</div>
-          <Select
-            value={lead.feedback || undefined}
-            onValueChange={(value) => {
-              updateLead({ ...lead, feedback: value as Feedback });
-              toast({ title: "Feedback updated", description: `Updated to ${value}` });
-            }}>
-            <SelectTrigger className="h-8 w-[140px]" aria-label="Feedback">
-              <SelectValue placeholder="Feedback" />
-            </SelectTrigger>
-            <SelectContent>
-              {FEEDBACK_OPTIONS.map((option) =>
-              <SelectItem key={option} value={option}>{option}</SelectItem>
-              )}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-1">
-          <div className={labelClass}>Current Status</div>
-          <div className="font-medium">{lead.status || "—"}</div>
-        </div>
-        <div className="space-y-1">
-          <div className={labelClass}>Lead Source</div>
-          <div className="font-medium">{lead.source || "—"}</div>
-        </div>
-        <div className="space-y-1">
-          <div className={labelClass}>Lead Date</div>
-          <div className="font-medium">{showDate(lead.leadDate, "PPP")}</div>
-        </div>
-        <div className="space-y-1">
-          <div className={labelClass}>Created Date</div>
-          <div className="font-medium">{showDate(lead.createdAt, "PPp")}</div>
-        </div>
-        <div className="space-y-1">
-          <div className={labelClass}>Last Edited Date</div>
-          <div className="font-medium">{showDate(lead.updatedAt, "PPp")}</div>
-        </div>
-      </div>
-
-      {lead.sourceDetails &&
-      <div className="space-y-1">
-          <div className={labelClass}>Additional Details</div>
-          <div className="font-highlight font-bold text-foreground whitespace-pre-wrap break-words">{lead.sourceDetails}</div>
-        </div>
-      }
-
-      <div className="space-y-1">
-        <div className="flex items-center gap-2">
-          <div className={labelClass}>Saved Notes</div>
-          <NotesCalendarDialog
-            leadId={lead.id}
-            leadName={lead.name}
-            currentNotes=""
-            onSave={(newNotes) => {
-              if (newNotes.trim()) updateLead({ ...lead, notes: prependTimestampedNote(lead.notes, newNotes) });
-            }} />
-        </div>
-        {notes.length === 0 ?
-        <div className="text-muted-foreground">No notes</div> :
-        <div className="max-h-60 overflow-y-auto space-y-1">
-            {notes.map((note, index) =>
-          <div key={index} className="border-l-2 border-foreground pl-2 py-1">
-                {note.timestamp &&
-            <div className="text-xs text-primary font-medium mb-1">{note.timestamp}</div>
-            }
-                <div className="font-highlight font-bold text-foreground whitespace-pre-wrap break-words">{note.content}</div>
-              </div>
-          )}
-          </div>
-        }
-      </div>
-
-      {(() => {
-        const feed = buildReminderActivityFeed(reminder, lead, notes);
-        return (
-          <div className="space-y-1" data-testid="reminder-activity-history">
-            <div className={labelClass}>Activity History</div>
-            <div className="max-h-60 overflow-y-auto space-y-2 rounded-md border p-2">
-              {feed.map((item, index) =>
-              <div key={item.key} className="border-l-2 border-foreground pl-2">
-                  <div className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="font-semibold">{item.label}</span>
-                    {index === 0 && <Badge variant="secondary" className="text-[10px]">Latest</Badge>}
-                    <span className="text-xs text-muted-foreground">{item.at ? format(item.at, "d MMM yyyy, h:mm a") : "Time not recorded"}</span>
+    <div data-testid="reminder-contact-profile">
+      <div className="overflow-x-auto">
+        <Table>
+          <ContactsTableHead />
+          <TableBody>
+            <ContactRows
+              l={lead}
+              detailsOpen={detailsOpen}
+              onToggleDetails={() => setDetailsOpen((v) => !v)}
+              onEdit={() => setEditOpen(true)}
+              extraDetails={
+              <>
+                  <div className="flex items-center gap-2 lg:hidden">
+                    <span className="font-medium">Category:</span>
+                    <LeadCategorySelect
+                    rating={lead.rating || 0}
+                    onCategoryChange={(rating) => updateLead({ ...lead, rating })}
+                    size="sm" />
                   </div>
-                  {item.details.map((detail) =>
-                <div key={detail} className="text-xs text-muted-foreground">{detail}</div>
-                )}
-                  {item.note &&
-                <div className="font-highlight font-bold text-foreground whitespace-pre-wrap break-words">{item.note}</div>
-                }
-                </div>
-              )}
-            </div>
-          </div>);
-      })()}
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium">Feedback:</span>
+                    <Select
+                    value={lead.feedback || undefined}
+                    onValueChange={(value) => {
+                      updateLead({ ...lead, feedback: value as Feedback });
+                      toast({ title: "Feedback updated", description: `Updated to ${value}` });
+                    }}>
+                      <SelectTrigger className="h-8 w-[140px]" aria-label="Feedback">
+                        <SelectValue placeholder="Feedback" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {FEEDBACK_OPTIONS.map((option) =>
+                      <SelectItem key={option} value={option}>{option}</SelectItem>
+                      )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium">Status:</span>
+                    <span>{lead.status || "—"}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium">Created:</span>
+                    <span>{showDate(lead.createdAt)}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium">Last Edited:</span>
+                    <span>{showDate(lead.updatedAt)}</span>
+                  </div>
+                </>
+              } />
+          </TableBody>
+        </Table>
+      </div>
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent
@@ -960,6 +1047,36 @@ function ReminderContactProfile({ leadId, reminder }: {leadId: string;reminder?:
 
 }
 
+// Everything that happened to a reminder and its contact, always visible on the reminder and scrollable in place.
+function ReminderActivityHistory({ reminder }: {reminder: Reminder;}) {
+  const { leads } = useCRM();
+  const lead = leads.find((l) => l.id === reminder.leadId);
+  const feed = buildReminderActivityFeed(reminder, lead, parseTimestampedNotes(lead?.notes || ""));
+
+  return (
+    <div className="space-y-1 text-sm" data-testid="reminder-activity-history">
+      <div className="text-xs uppercase tracking-wide text-muted-foreground">Activity History</div>
+      <div className="max-h-60 overflow-y-auto space-y-2 rounded-md border p-2" tabIndex={0} role="region" aria-label="Activity history">
+        {feed.map((item, index) =>
+        <div key={item.key} className="border-l-2 border-foreground pl-2">
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <span className="font-semibold">{item.label}</span>
+              {index === 0 && <Badge variant="secondary" className="text-[10px]">Latest</Badge>}
+              <span className="text-xs text-muted-foreground">{item.at ? format(item.at, "d MMM yyyy, h:mm a") : "Time not recorded"}</span>
+            </div>
+            {item.details.map((detail) =>
+          <div key={detail} className="text-xs text-muted-foreground">{detail}</div>
+          )}
+            {item.note &&
+          <div className="font-highlight font-bold text-foreground whitespace-pre-wrap break-words">{item.note}</div>
+          }
+          </div>
+        )}
+      </div>
+    </div>);
+
+}
+
 function ContactsSection({ activeFeedbacks, selectedLeadId }: {activeFeedbacks: (Feedback | "ALL")[];selectedLeadId?: string;}) {
   const { leads, deleteLead, updateLead } = useCRM();
   const [selection, setSelection] = useState<Record<string, boolean>>({});
@@ -974,15 +1091,6 @@ function ContactsSection({ activeFeedbacks, selectedLeadId }: {activeFeedbacks: 
   const [isEditMode, setIsEditMode] = useState(false);
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
 
-  const handleRatingChange = (leadId: string, newRating: number) => {
-    const lead = leads.find((l) => l.id === leadId);
-    if (lead) {
-      updateLead({
-        ...lead,
-        rating: newRating
-      });
-    }
-  };
 
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Lead | undefined>(undefined);
@@ -1086,12 +1194,6 @@ function ContactsSection({ activeFeedbacks, selectedLeadId }: {activeFeedbacks: 
 
   const selectedIds = Object.keys(selection).filter((id) => selection[id]);
 
-  const handleNotesUpdate = (leadId: string, newNotes: string) => {
-    const lead = leads.find((l) => l.id === leadId);
-    if (lead && newNotes.trim()) {
-      updateLead({ ...lead, notes: prependTimestampedNote(lead.notes, newNotes) });
-    }
-  };
 
   return (
     <section className="space-y-4">
@@ -1274,157 +1376,19 @@ function ContactsSection({ activeFeedbacks, selectedLeadId }: {activeFeedbacks: 
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <Table>
-              <TableHeader>
-                 <TableRow>
-                   <TableHead className="w-10"><Checkbox checked={allSelected} onCheckedChange={(v) => toggleAll(Boolean(v))} /></TableHead>
-                   <TableHead>Name</TableHead>
-                   <TableHead className="min-w-[200px] md:min-w-[300px]">
-                     <div className="flex items-center gap-2">
-                       Notes
-                       <CalendarIcon className="h-4 w-4 text-muted-foreground" />
-                     </div>
-                   </TableHead>
-                   <TableHead className="hidden lg:table-cell">Category</TableHead>
-                   <TableHead className="hidden lg:table-cell">Feedback</TableHead>
-                   <TableHead className="text-right">Actions</TableHead>
-                 </TableRow>
-              </TableHeader>
+              <ContactsTableHead checkbox={<Checkbox checked={allSelected} onCheckedChange={(v) => toggleAll(Boolean(v))} />} />
               <TableBody>
                  {filtered.map((l) =>
-                <React.Fragment key={l.id}>
-                     <TableRow
-                    key={l.id}
-                    id={`lead-${l.id}`}
-                    className={!l.leadDate ? "bg-warning/15 border-l-4 border-warning" : selectedLeadId === l.id ? "bg-primary/10" : ""}>
-
-                       <TableCell><Checkbox checked={!!selection[l.id]} onCheckedChange={(v) => setSelection((s) => ({ ...s, [l.id]: Boolean(v) }))} /></TableCell>
-                         <TableCell className="font-medium">
-                           <div className="flex items-start gap-3">
-                             <div className="flex-1">
-                               <div className="flex items-center gap-1">
-                                 <Button asChild variant="ghost" size="icon"
-                                   className="h-6 w-6 shrink-0 text-success hover:bg-success/10">
-                                   <a {...getWhatsAppLinkProps(l.phone, `Hello ${l.name}`)}
-                                     title="Message on WhatsApp" aria-label={`Message ${l.name} on WhatsApp`}>
-                                     <MessageSquare className="h-4 w-4" />
-                                   </a>
-                                 </Button>
-                                 <div className={`rounded px-2 py-1 ${
-                          l.feedback === "Prospect" ? "bg-accent text-accent-foreground" :
-                          l.feedback === "Follow-up" ? "bg-warning text-warning-foreground" :
-                          l.feedback === "Visited" ? "bg-success text-success-foreground" :
-                          l.feedback === "Rejected" ? "bg-destructive text-destructive-foreground" :
-                          ""}`
-                          }>
-                                   <a {...getWhatsAppLinkProps(l.phone)}
-                                     className="text-left font-medium hover:underline"
-                                     title="Open WhatsApp chat">{l.name}</a>
-                                 </div>
-                               </div>
-                               {!l.leadDate && (
-                                 <Badge variant="warning" className="mt-1">No Lead Date</Badge>
-                               )}
-                               <div className={`text-sm rounded px-2 py-1 mt-1 ${
-                          l.feedback === "Prospect" ? "bg-accent text-accent-foreground" :
-                          l.feedback === "Follow-up" ? "bg-warning text-warning-foreground" :
-                          l.feedback === "Visited" ? "bg-success text-success-foreground" :
-                          l.feedback === "Rejected" ? "bg-destructive text-destructive-foreground" :
-                          "text-muted-foreground"}`
-                          }>{l.phone}</div>
-                              <div className="flex items-center gap-1 mt-1">
-                                <button
-                              onClick={() => window.open(`tel:${l.phone}`, '_self')}
-                              className="p-1 hover:bg-primary/10 rounded transition-colors"
-                              title="Call">
-
-                                  <Phone className="h-4 w-4 text-primary" />
-                                </button>
-                                <Button asChild variant="ghost" size="icon"
-                              className="h-6 w-6 text-success hover:bg-success/10">
-                                  <a {...getWhatsAppLinkProps(l.phone)}
-                                title="WhatsApp" aria-label={`Open WhatsApp chat with ${l.name}`}>
-                                    <MessageCircle className="h-4 w-4" />
-                                  </a>
-                                </Button>
-                                  <button
-                              onClick={() => setExpandedRows((prev) => ({ ...prev, [l.id]: !prev[l.id] }))}
-                              className="p-1 hover:bg-muted rounded transition-colors ml-1 flex items-center gap-1"
-                              title="Show details">
-
-                                    <ChevronDown className={`h-4 w-4 transition-transform ${expandedRows[l.id] ? 'rotate-180' : ''}`} />
-                                    {ratingToCategory(l.rating) &&
-                              <span className={`text-xs font-bold px-1.5 py-0.5 rounded-full border ${categoryBadgeClasses(ratingToCategory(l.rating))}`}>
-                                        {ratingToCategory(l.rating)}
-                                      </span>
-                              }
-                                  </button>
-                              </div>
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell className="min-w-[200px] md:min-w-[300px]">
-                          <div className="flex items-start gap-2">
-                            <div className="max-h-24 overflow-y-auto text-sm leading-relaxed whitespace-pre-wrap break-words flex-1 space-y-1">
-                              {(() => {
-                            const parsedNotes = parseTimestampedNotes(l.notes);
-                            if (parsedNotes.length === 0) return <span className="text-muted-foreground">No notes</span>;
-
-                            return parsedNotes.map((note, index) =>
-                            <div key={index} className="border-l-2 border-primary/20 pl-2 py-1">
-                                    {note.timestamp &&
-                              <div className="text-xs text-primary font-medium mb-1">
-                                        {note.timestamp}
-                                      </div>
-                              }
-                                    <div className="text-sm text-foreground">
-                                      {note.content}
-                                    </div>
-                                  </div>
-                            );
-                          })()}
-                            </div>
-                            <NotesCalendarDialog
-                          leadId={l.id}
-                          leadName={l.name}
-                          currentNotes=""
-                          onSave={(notes) => handleNotesUpdate(l.id, notes)} />
-
-                          </div>
-                        </TableCell>
-                       <TableCell className="hidden lg:table-cell">
-                         <LeadCategorySelect
-                        rating={l.rating || 0}
-                        onCategoryChange={(rating) => handleRatingChange(l.id, rating)}
-                        size="sm" />
-
-                       </TableCell>
-                       <TableCell className="hidden lg:table-cell">{getFeedbackBadge(l.feedback)}</TableCell>
-                       <TableCell className="text-right space-x-2">
-                         <Button variant="outline" size="sm" onClick={() => {setEditing(l);setOpen(true);}}>Edit</Button>
-                         <DoubleConfirmDelete onDelete={() => deleteLead(l.id)} />
-                       </TableCell>
-                     </TableRow>
-                     {expandedRows[l.id] &&
-                  <TableRow key={`${l.id}-expanded`} className="bg-muted/20">
-                         <TableCell></TableCell>
-                         <TableCell colSpan={5}>
-                           <div className="py-2 space-y-2 text-sm">
-                             <div className="flex items-center gap-2">
-                               <span className="font-medium">Source:</span>
-                               <span>{l.source}{l.sourceDetails ? ` • ${l.sourceDetails}` : ''}</span>
-                             </div>
-                             {l.leadDate &&
-                        <div className="flex items-center gap-2">
-                                 <CalendarIcon className="h-4 w-4" />
-                                 <span className="font-medium">Lead Date:</span>
-                                 <span>{format(new Date(l.leadDate), "PPP")}</span>
-                               </div>
-                        }
-                           </div>
-                         </TableCell>
-                       </TableRow>
-                  }
-                   </React.Fragment>
+                <ContactRows
+                  key={l.id}
+                  l={l}
+                  rowId={`lead-${l.id}`}
+                  highlighted={selectedLeadId === l.id}
+                  selected={!!selection[l.id]}
+                  onSelectedChange={(v) => setSelection((s) => ({ ...s, [l.id]: v }))}
+                  detailsOpen={!!expandedRows[l.id]}
+                  onToggleDetails={() => setExpandedRows((prev) => ({ ...prev, [l.id]: !prev[l.id] }))}
+                  onEdit={(lead) => {setEditing(lead);setOpen(true);}} />
                 )}
                  {filtered.length === 0 &&
                 <TableRow>
@@ -1763,7 +1727,9 @@ function Page() {
           </TabsContent>
 
           <TabsContent value="reminders" className="space-y-4">
-            <RemindersSection renderContactDetails={(reminder) => <ReminderContactProfile leadId={reminder.leadId} reminder={reminder} />} />
+            <RemindersSection
+              renderContactDetails={(reminder) => <ReminderContactProfile leadId={reminder.leadId} />}
+              renderActivityHistory={(reminder) => <ReminderActivityHistory reminder={reminder} />} />
           </TabsContent>
 
           <TabsContent value="whatsapp" className="space-y-4">

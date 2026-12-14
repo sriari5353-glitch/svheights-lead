@@ -17,9 +17,11 @@ import { formatSchedule, getOriginalSchedule, getReschedules } from "@/utils/rem
 import { Checkbox } from "@/components/ui/checkbox";
 import { Calendar } from "@/components/ui/calendar";
 
-export default function RemindersSection({ renderContactDetails }: {
-  /** Renders the saved contact shown under a reminder when it is clicked. */
+export default function RemindersSection({ renderContactDetails, renderActivityHistory }: {
+  /** Renders the saved contact inside a reminder's "Contact details" dropdown. */
   renderContactDetails?: (reminder: Reminder) => React.ReactNode;
+  /** Renders the activity history that is always visible on a reminder. */
+  renderActivityHistory?: (reminder: Reminder) => React.ReactNode;
 }) {
   const { reminders, leads, addReminder, deleteReminder, updateReminder } = useCRM();
   const [leadId, setLeadId] = useState<string>("");
@@ -228,14 +230,14 @@ export default function RemindersSection({ renderContactDetails }: {
               </button>
               <Badge variant={status.variant}>{status.text}</Badge>
               {reschedules.length > 0 && <Badge variant="outline" className="border-foreground font-bold">RESCHEDULED</Badge>}
-              <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
             </div>
-            <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
-              <span className={`${highlight} text-base`}>{format(reminderDate, "d MMMM yyyy")}</span>
-              {createdDate && !isNaN(createdDate.getTime()) && (
-                <span className={subtle}>Created: {format(createdDate, "d MMM yyyy, h:mm a")}</span>
-              )}
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+              <span className="font-semibold">Reminder created</span>
+              <span className={subtle}>
+                {createdDate && !isNaN(createdDate.getTime()) ? format(createdDate, "d MMM yyyy, h:mm a") : "Time not recorded"}
+              </span>
             </div>
+            <div className={`${highlight} mt-1 text-base`}>{format(reminderDate, "d MMMM yyyy")}</div>
             <div className={highlight}>{format(reminderDate, "h:mm a")}</div>
             {reschedules.length > 0 && (
               <div className="mt-1 space-y-0.5">
@@ -280,9 +282,25 @@ export default function RemindersSection({ renderContactDetails }: {
           </Button>
         )}
       </div>
+      {renderContactDetails && (
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          onClick={toggleExpanded}
+          className="flex w-full items-center justify-between border-t px-3 py-2 text-sm font-medium hover:bg-muted/50"
+        >
+          <span>Contact details</span>
+          <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
+        </button>
+      )}
       {isExpanded && (
-        <div className="border-t bg-background p-3 rounded-b-md">
+        <div className="border-t bg-background">
           {renderContactDetails?.(reminder)}
+        </div>
+      )}
+      {renderActivityHistory && (
+        <div className="border-t p-3">
+          {renderActivityHistory(reminder)}
         </div>
       )}
       </div>

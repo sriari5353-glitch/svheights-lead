@@ -29,8 +29,7 @@ import DataUpload, { DownloadDataButton } from "@/components/DataUpload";
 import LeadCategorySelect from "@/components/LeadCategorySelect";
 import { ratingToCategory, categoryBadgeClasses } from "@/utils/ratingUtils";
 import {
-  buildWhatsAppChatUrl,
-  buildWhatsAppGreetingUrl,
+  openWhatsAppDirectChat,
   filterLeadsByWhatsAppCategories,
   getWhatsAppBroadcastCategories,
   personalizeWhatsAppMessage,
@@ -1104,7 +1103,8 @@ function ContactsSection({ activeFeedbacks, selectedLeadId }: {activeFeedbacks: 
                              <div className="flex-1">
                                <div className="flex items-center gap-1">
                                  <Button variant="ghost" size="icon"
-                                   onClick={() => window.open(buildWhatsAppGreetingUrl(l.phone, l.name), '_blank', 'noopener,noreferrer')}
+                                   type="button"
+                                   onClick={(e) => openWhatsAppDirectChat(e, l.phone, `Hello ${l.name}`)}
                                    className="h-6 w-6 shrink-0 text-success hover:bg-success/10"
                                    title="Message on WhatsApp">
                                    <MessageSquare className="h-4 w-4" />
@@ -1115,7 +1115,12 @@ function ContactsSection({ activeFeedbacks, selectedLeadId }: {activeFeedbacks: 
                           l.feedback === "Visited" ? "bg-success text-success-foreground" :
                           l.feedback === "Rejected" ? "bg-destructive text-destructive-foreground" :
                           ""}`
-                          }>{l.name}</div>
+                          }>
+                                   <button type="button"
+                                     onClick={(e) => openWhatsAppDirectChat(e, l.phone)}
+                                     className="text-left font-medium hover:underline"
+                                     title="Open WhatsApp chat">{l.name}</button>
+                                 </div>
                                </div>
                                {!l.leadDate && (
                                  <Badge variant="warning" className="mt-1">No Lead Date</Badge>
@@ -1136,7 +1141,8 @@ function ContactsSection({ activeFeedbacks, selectedLeadId }: {activeFeedbacks: 
                                   <Phone className="h-4 w-4 text-primary" />
                                 </button>
                                 <Button variant="ghost" size="icon"
-                              onClick={() => window.open(buildWhatsAppChatUrl(l.phone), '_blank', 'noopener,noreferrer')}
+                              type="button"
+                              onClick={(e) => openWhatsAppDirectChat(e, l.phone)}
                               className="h-6 w-6 text-success hover:bg-success/10"
                               title="WhatsApp">
 

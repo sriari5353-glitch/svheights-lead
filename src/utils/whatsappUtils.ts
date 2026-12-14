@@ -37,25 +37,37 @@ export const personalizeWhatsAppMessage = (message: string, leadName: string): s
   message.replace(/\{name\}|\[name\]/gi, leadName);
 
 /**
- * WhatsApp deep link for one contact: opens wa.me with the number (digits only,
- * no +, spaces or dashes) and a "Hello <name>" greeting already typed in.
- * The name is URL encoded so spaces and symbols survive.
+ * Digits-only WhatsApp number with a country code: symbols are removed and a
+ * 10-digit Indian number gets 91. Explicit abroad country codes are kept.
  */
-export const buildWhatsAppChatUrl = (phone: string): string => {
+export const normalizeWhatsAppPhone = (phone: string): string => {
   const raw = String(phone || "").trim();
   let digits = raw.replace(/[^0-9]/g, "");
-  // Explicit international numbers keep their country code, including abroad leads.
   if (raw.startsWith("00")) digits = digits.slice(2);
   else if (!raw.startsWith("+")) {
-    if (/^0[6-9]\d{9}$/.test(digits)) digits = digits.slice(1);
-    if (/^[6-9]\d{9}$/.test(digits)) digits = `91${digits}`;
+    if (/^0\d{10}$/.test(digits)) digits = digits.slice(1);
+    if (/^\d{10}$/.test(digits)) digits = `91${digits}`;
   }
-  return `https://wa.me/${digits}`;
+  return digits;
 };
 
-export const buildWhatsAppGreetingUrl = (phone: string, name: string): string => {
-  const greeting = `Hello ${String(name || "").trim()}`.trim();
-  return `${buildWhatsAppChatUrl(phone)}?text=${encodeURIComponent(greeting)}`;
+/** Direct-chat link (never a share/contact-picker link); the text is added only when a message is given. */
+export const buildWhatsAppChatUrl = (phone: string, message?: string): string => {
+  const base = `https://api.whatsapp.com/send?phone=${normalizeWhatsAppPhone(phone)}`;
+  const text = String(message || "").trim();
+  return text ? `${base}&text=${encodeURIComponent(text)}` : base;
+};
+
+export const buildWhatsAppGreetingUrl = (phone: string, name: string): string =>
+  buildWhatsAppChatUrl(phone, `Hello ${String(name || "").trim()}`);
+
+type ClickLikeEvent = { preventDefault: () => void; stopPropagation: () => void };
+
+/** The one handler every lead-row WhatsApp control uses: stops the row click and opens the direct chat in a new tab. */
+export const openWhatsAppDirectChat = (event: ClickLikeEvent | undefined, phone: string, message?: string): void => {
+  event?.preventDefault();
+  event?.stopPropagation();
+  window.open(buildWhatsAppChatUrl(phone, message), "_blank", "noopener,noreferrer");
 };
 
 /**

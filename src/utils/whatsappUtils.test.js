@@ -4,6 +4,7 @@ import {
   buildWhatsAppGreetingUrl,
   getWhatsAppLinkProps,
   getWhatsAppDigits,
+  isWhatsAppMobileDevice,
   isValidWhatsAppPhone,
   openDirectWhatsApp,
   filterLeadsByWhatsAppCategories,
@@ -118,5 +119,56 @@ describe("shared WhatsApp click action", () => {
     chat.onClick(event);
     expect(calls.opened.map((c) => c[0])).toEqual([name.href, chat.href]);
     expect(calls.stopped).toBe(2);
+  });
+});
+
+describe("WhatsApp on Android phones and tablets", () => {
+  const ANDROID_PHONE = "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36";
+  const ANDROID_TABLET = "Mozilla/5.0 (Linux; Android 13; SM-X700) AppleWebKit/537.36 Chrome/126.0 Safari/537.36";
+  const DESKTOP = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36";
+  const TABLET_DESKTOP_SITE = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36";
+
+  it("recognises Android phones and tablets, and tablets showing the desktop site", () => {
+    expect(isWhatsAppMobileDevice({ userAgent: ANDROID_PHONE })).toBe(true);
+    expect(isWhatsAppMobileDevice({ userAgent: ANDROID_TABLET })).toBe(true);
+    expect(isWhatsAppMobileDevice({ userAgent: TABLET_DESKTOP_SITE, maxTouchPoints: 5, coarsePointer: true })).toBe(true);
+  });
+  it("keeps computers, touch-screen laptops included, on the computer path", () => {
+    expect(isWhatsAppMobileDevice({ userAgent: DESKTOP })).toBe(false);
+    expect(isWhatsAppMobileDevice({ userAgent: DESKTOP, maxTouchPoints: 10, coarsePointer: false })).toBe(false);
+  });
+  it("uses wa.me with the exact saved number, and ?text= when there is a message", () => {
+    expect(buildWhatsAppChatUrl("+44 7700 900123", "", true)).toBe("https://wa.me/447700900123");
+    expect(buildWhatsAppChatUrl("9951503729", "", true)).toBe("https://wa.me/9951503729");
+    expect(buildWhatsAppChatUrl("+91 99515-03729", "Hello Ravi & Priya", true)).toBe(
+      "https://wa.me/919951503729?text=Hello%20Ravi%20%26%20Priya",
+    );
+  });
+  it("keeps the computer address unchanged", () => {
+    expect(buildWhatsAppChatUrl("+91 99515-03729", "Hello Ravi", false)).toBe(
+      "https://api.whatsapp.com/send?phone=919951503729&text=Hello%20Ravi",
+    );
+  });
+  it("lets the tapped link open WhatsApp itself: no popup, row click blocked", () => {
+    const calls = { opened: [], alerts: [], stopped: 0, prevented: 0 };
+    globalThis.window = { open: (...a) => calls.opened.push(a), alert: (t) => calls.alerts.push(t) };
+    const event = { preventDefault: () => calls.prevented++, stopPropagation: () => calls.stopped++ };
+    const name = getWhatsAppLinkProps("+91 99515-03729", undefined, true);
+    const chat = getWhatsAppLinkProps("+91 99515-03729", "Hello Ravi", true);
+    expect(name.href).toBe("https://wa.me/919951503729");
+    expect(chat.href).toBe("https://wa.me/919951503729?text=Hello%20Ravi");
+    name.onClick(event);
+    chat.onClick(event);
+    expect(calls.opened).toEqual([]);
+    expect(calls.prevented).toBe(0);
+    expect(calls.stopped).toBe(2);
+  });
+  it("stops the tap and asks to verify a number that is too short", () => {
+    const calls = { opened: [], alerts: [], stopped: 0, prevented: 0 };
+    globalThis.window = { open: (...a) => calls.opened.push(a), alert: (t) => calls.alerts.push(t) };
+    const event = { preventDefault: () => calls.prevented++, stopPropagation: () => calls.stopped++ };
+    getWhatsAppLinkProps("12345", undefined, true).onClick(event);
+    expect(calls.prevented).toBe(1);
+    expect(calls.alerts).toEqual(["Please verify the saved mobile number."]);
   });
 });

@@ -48,30 +48,79 @@ export const isValidWhatsAppPhone = (phone: string): boolean => {
   return digits.length >= 8 && digits.length <= 15;
 };
 
-export const buildWhatsAppChatUrl = (phone: string, message?: string): string => {
-  const base = `https://api.whatsapp.com/send?phone=${getWhatsAppDigits(phone)}`;
+type DeviceInfo = {
+  userAgent?: string;
+  maxTouchPoints?: number;
+  /** True when the main pointer is a finger, as on a tablet showing the "desktop site". */
+  coarsePointer?: boolean;
+};
+
+const readDevice = (): DeviceInfo => {
+  const nav = typeof navigator !== "undefined" ? navigator : undefined;
+  const win = typeof window !== "undefined" ? window : undefined;
+  return {
+    userAgent: nav?.userAgent,
+    maxTouchPoints: nav?.maxTouchPoints,
+    coarsePointer: Boolean(win?.matchMedia?.("(pointer: coarse)")?.matches),
+  };
+};
+
+/**
+ * Phones and tablets, including tablets whose browser reports a desktop
+ * user agent ("desktop site"), which are recognised by their touch-first pointer.
+ */
+export const isWhatsAppMobileDevice = (device: DeviceInfo = readDevice()): boolean => {
+  if (/Android|iPhone|iPad|iPod/i.test(device.userAgent || "")) return true;
+  return (device.maxTouchPoints || 0) > 0 && Boolean(device.coarsePointer);
+};
+
+/**
+ * Phones and tablets get the wa.me app link, which the installed WhatsApp or
+ * WhatsApp Business app claims and which shows WhatsApp's own page when no app
+ * is installed. Computers keep the api.whatsapp.com direct-chat address.
+ */
+export const buildWhatsAppChatUrl = (
+  phone: string,
+  message?: string,
+  mobile: boolean = isWhatsAppMobileDevice(),
+): string => {
+  const digits = getWhatsAppDigits(phone);
   const text = String(message || "").trim();
+  if (mobile) {
+    const base = `https://wa.me/${digits}`;
+    return text ? `${base}?text=${encodeURIComponent(text)}` : base;
+  }
+  const base = `https://api.whatsapp.com/send?phone=${digits}`;
   return text ? `${base}&text=${encodeURIComponent(text)}` : base;
 };
 
-export const buildWhatsAppGreetingUrl = (phone: string, name: string): string =>
-  buildWhatsAppChatUrl(phone, `Hello ${String(name || "").trim()}`);
+export const buildWhatsAppGreetingUrl = (phone: string, name: string, mobile?: boolean): string =>
+  buildWhatsAppChatUrl(phone, `Hello ${String(name || "").trim()}`, mobile);
 
 type ClickLikeEvent = { preventDefault?: () => void; stopPropagation?: () => void };
 
-/** The one action behind every lead WhatsApp control: opens the direct chat for the saved number. */
+/**
+ * The one action behind every lead WhatsApp control: opens the direct chat for
+ * the saved number. On a computer it opens the chat in a new tab. On a phone or
+ * tablet it lets the tapped link itself navigate, because the browser hands a
+ * real link tap to the WhatsApp app, while a scripted popup can be blocked or
+ * left as an empty tab.
+ */
 export const openDirectWhatsApp = (
   event: ClickLikeEvent | null | undefined,
   rawPhone: string,
   message = "",
+  mobile: boolean = isWhatsAppMobileDevice(),
 ): boolean => {
-  event?.preventDefault?.();
   event?.stopPropagation?.();
   if (!isValidWhatsAppPhone(rawPhone)) {
+    event?.preventDefault?.();
     window.alert("Please verify the saved mobile number.");
     return false;
   }
-  window.open(buildWhatsAppChatUrl(rawPhone, message), "_blank", "noopener,noreferrer");
+  if (mobile) return true;
+  event?.preventDefault?.();
+  window.open(buildWhatsAppChatUrl(rawPhone, message, false), "_blank", "noopener,noreferrer");
   return true;
 };
 
@@ -79,12 +128,16 @@ export const openDirectWhatsApp = (
  * Props for the <a> every lead-row WhatsApp control renders: the href is the
  * same direct-chat address, and the click runs openDirectWhatsApp.
  */
-export const getWhatsAppLinkProps = (phone: string, message?: string) => ({
-  href: buildWhatsAppChatUrl(phone, message),
+export const getWhatsAppLinkProps = (
+  phone: string,
+  message?: string,
+  mobile: boolean = isWhatsAppMobileDevice(),
+) => ({
+  href: buildWhatsAppChatUrl(phone, message, mobile),
   target: "_blank",
   rel: "noopener noreferrer",
   onClick: (event: ClickLikeEvent) => {
-    openDirectWhatsApp(event, phone, message);
+    openDirectWhatsApp(event, phone, message, mobile);
   },
 });
 

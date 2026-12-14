@@ -41,10 +41,21 @@ export const personalizeWhatsAppMessage = (message: string, leadName: string): s
  * no +, spaces or dashes) and a "Hello <name>" greeting already typed in.
  * The name is URL encoded so spaces and symbols survive.
  */
+export const buildWhatsAppChatUrl = (phone: string): string => {
+  const raw = String(phone || "").trim();
+  let digits = raw.replace(/[^0-9]/g, "");
+  // Explicit international numbers keep their country code, including abroad leads.
+  if (raw.startsWith("00")) digits = digits.slice(2);
+  else if (!raw.startsWith("+")) {
+    if (/^0[6-9]\d{9}$/.test(digits)) digits = digits.slice(1);
+    if (/^[6-9]\d{9}$/.test(digits)) digits = `91${digits}`;
+  }
+  return `https://wa.me/${digits}`;
+};
+
 export const buildWhatsAppGreetingUrl = (phone: string, name: string): string => {
-  const digits = String(phone || "").replace(/[^0-9]/g, "");
   const greeting = `Hello ${String(name || "").trim()}`.trim();
-  return `https://wa.me/${digits}?text=${encodeURIComponent(greeting)}`;
+  return `${buildWhatsAppChatUrl(phone)}?text=${encodeURIComponent(greeting)}`;
 };
 
 /**

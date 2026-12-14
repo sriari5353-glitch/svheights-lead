@@ -29,6 +29,7 @@ import DataUpload, { DownloadDataButton } from "@/components/DataUpload";
 import LeadCategorySelect from "@/components/LeadCategorySelect";
 import { ratingToCategory, categoryBadgeClasses } from "@/utils/ratingUtils";
 import {
+  buildWhatsAppChatUrl,
   buildWhatsAppGreetingUrl,
   filterLeadsByWhatsAppCategories,
   getWhatsAppBroadcastCategories,
@@ -1102,12 +1103,12 @@ function ContactsSection({ activeFeedbacks, selectedLeadId }: {activeFeedbacks: 
                            <div className="flex items-start gap-3">
                              <div className="flex-1">
                                <div className="flex items-center gap-1">
-                                 <button
-                                   onClick={() => window.open(buildWhatsAppGreetingUrl(l.phone, l.name), '_blank')}
-                                   className="p-1 hover:bg-green-100 rounded transition-colors shrink-0"
+                                 <Button variant="ghost" size="icon"
+                                   onClick={() => window.open(buildWhatsAppGreetingUrl(l.phone, l.name), '_blank', 'noopener,noreferrer')}
+                                   className="h-6 w-6 shrink-0 text-success hover:bg-success/10"
                                    title="Message on WhatsApp">
-                                   <MessageSquare className="h-4 w-4 text-green-600" />
-                                 </button>
+                                   <MessageSquare className="h-4 w-4" />
+                                 </Button>
                                  <div className={`rounded px-2 py-1 ${
                           l.feedback === "Prospect" ? "bg-accent text-accent-foreground" :
                           l.feedback === "Follow-up" ? "bg-warning text-warning-foreground" :
@@ -1134,13 +1135,13 @@ function ContactsSection({ activeFeedbacks, selectedLeadId }: {activeFeedbacks: 
 
                                   <Phone className="h-4 w-4 text-primary" />
                                 </button>
-                                <button
-                              onClick={() => window.open(`https://wa.me/${l.phone.replace(/[^0-9]/g, '')}`, '_blank')}
-                              className="p-1 hover:bg-green-100 rounded transition-colors"
+                                <Button variant="ghost" size="icon"
+                              onClick={() => window.open(buildWhatsAppChatUrl(l.phone), '_blank', 'noopener,noreferrer')}
+                              className="h-6 w-6 text-success hover:bg-success/10"
                               title="WhatsApp">
 
-                                  <MessageCircle className="h-4 w-4 text-green-600" />
-                                </button>
+                                  <MessageCircle className="h-4 w-4" />
+                                </Button>
                                   <button
                               onClick={() => setExpandedRows((prev) => ({ ...prev, [l.id]: !prev[l.id] }))}
                               className="p-1 hover:bg-muted rounded transition-colors ml-1 flex items-center gap-1"

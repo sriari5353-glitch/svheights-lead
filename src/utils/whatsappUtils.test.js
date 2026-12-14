@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  buildWhatsAppChatUrl,
   buildWhatsAppGreetingUrl,
   filterLeadsByWhatsAppCategories,
   getWhatsAppDelayBeforeMessage,
@@ -54,6 +55,26 @@ describe("WhatsApp safe-delivery spacing", () => {
 });
 
 describe("WhatsApp greeting link", () => {
+  it("adds 91 to a domestic number for a direct chat without a message", () => {
+    expect(buildWhatsAppChatUrl("99515-03729")).toBe("https://wa.me/919951503729");
+  });
+  it("strips symbols without duplicating the Indian country code", () => {
+    expect(buildWhatsAppChatUrl("+91 (99515) 03729")).toBe("https://wa.me/919951503729");
+  });
+  it("removes a domestic trunk prefix before adding 91", () => {
+    expect(buildWhatsAppChatUrl("09951503729")).toBe("https://wa.me/919951503729");
+  });
+  it("keeps an explicit abroad country code", () => {
+    expect(buildWhatsAppChatUrl("+44 7700 900123")).toBe("https://wa.me/447700900123");
+  });
+  it("converts an international dialing prefix to a direct-chat number", () => {
+    expect(buildWhatsAppChatUrl("0044 7700 900123")).toBe("https://wa.me/447700900123");
+  });
+  it("uses the same Indian normalization and encodes greeting symbols", () => {
+    expect(buildWhatsAppGreetingUrl("9951503729", "Ravi & Priya")).toBe(
+      "https://wa.me/919951503729?text=Hello%20Ravi%20%26%20Priya",
+    );
+  });
   it("keeps digits only in the number and URL-encodes the name", () => {
     expect(buildWhatsAppGreetingUrl("+91 98765-43210", "Priya Sharma")).toBe(
       "https://wa.me/919876543210?text=Hello%20Priya%20Sharma",

@@ -945,7 +945,7 @@ function ContactRows({ l, rowId, highlighted, selected, onSelectedChange, detail
 }
 
 // The saved contact shown in a reminder's dropdown, drawn exactly as a Contacts list row.
-function ReminderContactProfile({ leadId }: {leadId: string;}) {
+function ReminderContactProfile({ leadId, onOpenInContacts }: {leadId: string;onOpenInContacts?: (leadId: string) => void;}) {
   const { leads, updateLead } = useCRM();
   const [editOpen, setEditOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(true);
@@ -963,6 +963,13 @@ function ReminderContactProfile({ leadId }: {leadId: string;}) {
 
   return (
     <div data-testid="reminder-contact-profile">
+      {onOpenInContacts &&
+      <div className="flex justify-end border-b px-3 py-2">
+          <Button variant="outline" size="sm" onClick={() => onOpenInContacts(lead.id)}>
+            Open in Contacts
+          </Button>
+        </div>
+      }
       <div className="overflow-x-auto">
         <Table>
           <ContactsTableHead />
@@ -1056,7 +1063,7 @@ function ReminderActivityHistory({ reminder }: {reminder: Reminder;}) {
   return (
     <div className="space-y-1 text-sm" data-testid="reminder-activity-history">
       <div className="text-xs uppercase tracking-wide text-muted-foreground">Activity History</div>
-      <div className="max-h-60 overflow-y-auto space-y-2 rounded-md border p-2" tabIndex={0} role="region" aria-label="Activity history">
+      <div className="max-h-48 overflow-y-auto space-y-2 rounded-md border bg-background p-2" tabIndex={0} role="region" aria-label="Activity history">
         {feed.map((item, index) =>
         <div key={item.key} className="border-l-2 border-foreground pl-2">
             <div className="flex flex-wrap items-baseline gap-x-2">
@@ -1728,7 +1735,7 @@ function Page() {
 
           <TabsContent value="reminders" className="space-y-4">
             <RemindersSection
-              renderContactDetails={(reminder) => <ReminderContactProfile leadId={reminder.leadId} />}
+              renderContactDetails={(reminder) => <ReminderContactProfile leadId={reminder.leadId} onOpenInContacts={handleContactClick} />}
               renderActivityHistory={(reminder) => <ReminderActivityHistory reminder={reminder} />} />
           </TabsContent>
 

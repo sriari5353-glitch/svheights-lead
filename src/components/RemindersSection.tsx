@@ -20,7 +20,7 @@ import { Calendar } from "@/components/ui/calendar";
 export default function RemindersSection({ renderContactDetails, renderActivityHistory }: {
   /** Renders the saved contact inside a reminder's "Contact details" dropdown. */
   renderContactDetails?: (reminder: Reminder) => React.ReactNode;
-  /** Renders the activity history that is always visible on a reminder. */
+  /** Renders the activity history shown directly below "Reminder created". */
   renderActivityHistory?: (reminder: Reminder) => React.ReactNode;
 }) {
   const { reminders, leads, addReminder, deleteReminder, updateReminder } = useCRM();
@@ -237,6 +237,11 @@ export default function RemindersSection({ renderContactDetails, renderActivityH
                 {createdDate && !isNaN(createdDate.getTime()) ? format(createdDate, "d MMM yyyy, h:mm a") : "Time not recorded"}
               </span>
             </div>
+            {renderActivityHistory && (
+              <div className="mt-2 mb-2 cursor-auto" onClick={(e) => e.stopPropagation()}>
+                {renderActivityHistory(reminder)}
+              </div>
+            )}
             <div className={`${highlight} mt-1 text-base`}>{format(reminderDate, "d MMMM yyyy")}</div>
             <div className={highlight}>{format(reminderDate, "h:mm a")}</div>
             {reschedules.length > 0 && (
@@ -296,11 +301,6 @@ export default function RemindersSection({ renderContactDetails, renderActivityH
       {isExpanded && (
         <div className="border-t bg-background">
           {renderContactDetails?.(reminder)}
-        </div>
-      )}
-      {renderActivityHistory && (
-        <div className="border-t p-3">
-          {renderActivityHistory(reminder)}
         </div>
       )}
       </div>

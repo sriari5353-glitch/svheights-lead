@@ -12,4 +12,5 @@
 - [x] Clicking a reminder shows the saved contact below it (no jump to Contacts), with WhatsApp, call, edit, category, feedback and add-note actions.
 - [x] Notes and additional details in black bold.
 - [x] "Reminder created" directly below the name; activity history always visible and scrollable on the card; contact details in a dropdown drawn like a Contacts list row.
+- [x] Activity history sits right under "Reminder created"; the contact dropdown has an "Open in Contacts" button.
 - [ ] See it signed in - needs the user, signed-in checks are not available for this backend.

@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useEffect, useMemo, useReducer, useRef } from "react";
+import React, { useContext, useEffect, useMemo, useReducer, useRef } from "react";
 import { toast } from "@/hooks/use-toast";
+import { CRMContext } from "./crmContextObject";
 import { diffLeadActivity, recordReminderChange } from "@/utils/reminderActivity";
 import type { Lead, Reminder, ScheduledMessage, WhatsAppHistory, CRMState, CRMAction } from "@/types/crm";
 import { supabase } from "@/integrations/supabase/client";
@@ -77,7 +78,7 @@ function reducer(state: CRMState, action: CRMAction): CRMState {
   }
 }
 
-interface CRMContextValue extends CRMState {
+export interface CRMContextValue extends CRMState {
   addLead: (lead: Omit<Lead, "id" | "createdAt" | "updatedAt">) => { ok: boolean; error?: string };
   updateLead: (lead: Partial<Lead> & { id: string }) => void;
   deleteLead: (id: string) => void;
@@ -92,7 +93,6 @@ interface CRMContextValue extends CRMState {
   getCounts: () => { total: number; prospect: number; followup: number; visited: number; rejected: number };
 }
 
-const CRMContext = createContext<CRMContextValue | undefined>(undefined);
 
 function usePersistentReducer() {
   const [state, dispatch] = useReducer(reducer, initialState);

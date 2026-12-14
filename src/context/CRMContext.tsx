@@ -3,8 +3,8 @@ import { toast } from "@/hooks/use-toast";
 import type { Lead, Reminder, ScheduledMessage, WhatsAppHistory, CRMState, CRMAction } from "@/types/crm";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/context/AuthContext";
-import { addIndiaCode, normalizePhoneNumber, formatPhoneForWhatsApp } from "@/utils/phoneUtils";
-import { getWhatsAppDelayBeforeMessage, personalizeWhatsAppMessage } from "@/utils/whatsappUtils";
+import { addIndiaCode, normalizePhoneNumber } from "@/utils/phoneUtils";
+import { buildWhatsAppChatUrl, getWhatsAppDelayBeforeMessage, personalizeWhatsAppMessage } from "@/utils/whatsappUtils";
 
 export type WhatsAppProgressStatus = "waiting" | "sending" | "sent" | "failed";
 export type WhatsAppProgressHandler = (leadId: string, status: WhatsAppProgressStatus) => void;
@@ -376,9 +376,8 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       onProgress?.(lead.id, index === 0 ? "sending" : "waiting");
       window.setTimeout(() => {
         try {
-          const phone = formatPhoneForWhatsApp(lead.phone);
           const personalizedMessage = personalizeWhatsAppMessage(message, lead.name);
-          const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(personalizedMessage)}`;
+          const whatsappUrl = buildWhatsAppChatUrl(lead.phone, personalizedMessage);
 
           // Programmatic anchor clicks avoid the browser response-blocking issue
           // encountered with repeated window.open calls.

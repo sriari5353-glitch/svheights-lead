@@ -1,3 +1,4 @@
+import type { LeadActivityEntry, ReminderHistoryEntry } from "@/utils/reminderActivity";
 
 export type LeadSource = "Walk-in" | "Referral" | "Social Media" | "Other";
 export type LeadStatus = "New Lead" | "Prospect" | "Negotiation" | "Hot Lead" | "Closed" | "Lost";
@@ -16,6 +17,7 @@ export interface Lead {
   leadDate?: string; // ISO date string, optional
   createdAt: string; // ISO
   updatedAt: string; // ISO
+  activity?: LeadActivityEntry[]; // append-only log of contact changes
 }
 
 export interface Reminder {
@@ -24,6 +26,8 @@ export interface Reminder {
   datetime: string; // ISO
   message: string;
   notified: boolean;
+  createdAt?: string; // ISO, when the reminder was first created; never changes
+  history?: ReminderHistoryEntry[]; // append-only: reschedules, message changes, completion
 }
 
 export interface WhatsAppHistory {
@@ -55,6 +59,7 @@ export type CRMAction =
   | { type: "UPDATE_LEAD"; payload: Lead }
   | { type: "DELETE_LEAD"; payload: { id: string } }
   | { type: "ADD_REMINDER"; payload: Reminder }
+  | { type: "UPDATE_REMINDER"; payload: Reminder }
   | { type: "DELETE_REMINDER"; payload: { id: string } }
   | { type: "ADD_HISTORY"; payload: WhatsAppHistory }
   | { type: "ADD_SCHEDULE"; payload: ScheduledMessage }

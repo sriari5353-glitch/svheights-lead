@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useReducer, useRef } from "react";
 import { toast } from "@/hooks/use-toast";
+import { diffLeadActivity, recordReminderChange } from "@/utils/reminderActivity";
 import type { Lead, Reminder, ScheduledMessage, WhatsAppHistory, CRMState, CRMAction } from "@/types/crm";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/context/AuthContext";
@@ -61,6 +62,8 @@ function reducer(state: CRMState, action: CRMAction): CRMState {
     }
     case "ADD_REMINDER":
       return { ...state, reminders: [...state.reminders, action.payload] };
+    case "UPDATE_REMINDER":
+      return { ...state, reminders: state.reminders.map((r) => (r.id === action.payload.id ? { ...r, ...action.payload } : r)) };
     case "DELETE_REMINDER":
       return { ...state, reminders: state.reminders.filter((r) => r.id !== action.payload.id) };
     case "ADD_HISTORY":
@@ -166,8 +169,9 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       leadDate: r.lead_date ?? "",
       createdAt: r.created_at,
       updatedAt: r.updated_at,
+      activity: Array.isArray(r.activity) ? r.activity : [],
     });
-    const mapReminder = (r: any): Reminder => ({ id: r.id, leadId: r.lead_id, datetime: r.datetime, message: r.message, notified: r.notified });
+    const mapReminder = (r: any): Reminder => ({ id: r.id, leadId: r.lead_id, datetime: r.datetime, message: r.message, notified: r.notified, createdAt: r.created_at, history: Array.isArray(r.history) ? r.history : [] });
     const mapHistory = (r: any): WhatsAppHistory => ({ id: r.id, date: r.date, message: r.message, leadIds: r.lead_ids || [], status: r.status, count: r.count });
     const mapSchedule = (r: any): ScheduledMessage => ({ id: r.id, datetime: r.datetime, message: r.message, leadIds: r.lead_ids || [] });
 
@@ -219,6 +223,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           leadDate: payload.new.lead_date ?? "",
           createdAt: payload.new.created_at,
           updatedAt: payload.new.updated_at,
+          activity: Array.isArray(payload.new.activity) ? payload.new.activity : [],
         };
         dispatch({ type: "ADD_LEAD", payload: newLead });
       })
@@ -237,6 +242,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           leadDate: payload.new.lead_date ?? "",
           createdAt: payload.new.created_at,
           updatedAt: payload.new.updated_at,
+          activity: Array.isArray(payload.new.activity) ? payload.new.activity : [],
         };
         dispatch({ type: "UPDATE_LEAD", payload: updatedLead });
       })
@@ -253,6 +259,8 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           datetime: payload.new.datetime,
           message: payload.new.message,
           notified: payload.new.notified,
+          createdAt: payload.new.created_at,
+          history: Array.isArray(payload.new.history) ? payload.new.history : [],
         };
         dispatch({ type: "ADD_REMINDER", payload: newReminder });
       })
@@ -500,6 +508,8 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         phone: processedPhone || existingLead.phone,
         updatedAt: now,
       };
+      // The activity log only grows: earlier entries are kept, this save's changes are added.
+      updatedLead.activity = [...(existingLead.activity || []), ...diffLeadActivity(existingLead, updatedLead, now)];
       
       // Optimistic update - update local state immediately
       dispatch({ type: "UPDATE_LEAD", payload: updatedLead });
@@ -515,6 +525,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         feedback: leadUpdate.feedback !== undefined ? leadUpdate.feedback : existingLead.feedback,
         rating: leadUpdate.rating !== undefined ? leadUpdate.rating : existingLead.rating,
         lead_date: leadUpdate.leadDate !== undefined ? leadUpdate.leadDate : existingLead.leadDate,
+        activity: updatedLead.activity,
         updated_at: now,
       };
       
@@ -568,6 +579,8 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         datetime: payload.datetime,
         message: payload.message,
         notified: false,
+        createdAt: new Date().toISOString(),
+        history: [],
       };
 
       // Optimistic update - add to local state immediately
@@ -621,8 +634,11 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { ok: false, error };
       }
 
-      // Optimistic update - update local state immediately
-      // Note: Since we don't have an UPDATE_REMINDER action, we'll implement it or use existing pattern
+      // History only grows: the original schedule and every earlier reschedule stay.
+      const existing = state.reminders.find((r) => r.id === reminder.id);
+      const history = existing ? recordReminderChange(existing, reminder) : reminder.history || [];
+      const restore = () => { if (existing) dispatch({ type: "UPDATE_REMINDER", payload: existing }); };
+      dispatch({ type: "UPDATE_REMINDER", payload: { ...reminder, history } });
       toast({ 
         title: "Reminder updated", 
         description: reminder.notified ? "Reminder marked as completed" : "Reminder has been updated successfully" 
@@ -635,11 +651,13 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             datetime: reminder.datetime,
             message: reminder.message,
             notified: reminder.notified,
-          })
+            history,
+          } as any)
           .eq("id", reminder.id);
 
         if (error) {
           console.error("Failed to sync reminder update to database:", error);
+          restore();
           toast({ 
             title: "Failed to update reminder", 
             description: error.message, 
@@ -652,6 +670,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { ok: true };
       } catch (error) {
         console.error("Unexpected error updating reminder:", error);
+        restore();
         toast({ 
           title: "Failed to update reminder", 
           description: "An unexpected error occurred. Please try again.", 

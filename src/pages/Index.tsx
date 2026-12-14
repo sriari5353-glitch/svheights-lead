@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { CRMProvider, useCRM, type WhatsAppProgressStatus } from "@/context/CRMContext";
-import type { Feedback, Lead, LeadSource, LeadStatus } from "@/types/crm";
+import type { Feedback, Lead, LeadSource, LeadStatus, Reminder } from "@/types/crm";
+import { buildReminderActivityFeed } from "@/utils/reminderActivity";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -764,7 +765,7 @@ function prependTimestampedNote(existingNotes: string | undefined, newNote: stri
 }
 
 // The saved contact shown under a reminder: same data, links and actions as the Contacts list.
-function ReminderContactProfile({ leadId }: {leadId: string;}) {
+function ReminderContactProfile({ leadId, reminder }: {leadId: string;reminder?: Reminder;}) {
   const { leads, updateLead, deleteLead } = useCRM();
   const [editOpen, setEditOpen] = useState(false);
   const lead = leads.find((l) => l.id === leadId);
@@ -903,6 +904,31 @@ function ReminderContactProfile({ leadId }: {leadId: string;}) {
           </div>
         }
       </div>
+
+      {(() => {
+        const feed = buildReminderActivityFeed(reminder, lead, notes);
+        return (
+          <div className="space-y-1" data-testid="reminder-activity-history">
+            <div className={labelClass}>Activity History</div>
+            <div className="max-h-60 overflow-y-auto space-y-2 rounded-md border p-2">
+              {feed.map((item, index) =>
+              <div key={item.key} className="border-l-2 border-foreground pl-2">
+                  <div className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="font-semibold">{item.label}</span>
+                    {index === 0 && <Badge variant="secondary" className="text-[10px]">Latest</Badge>}
+                    <span className="text-xs text-muted-foreground">{item.at ? format(item.at, "d MMM yyyy, h:mm a") : "Time not recorded"}</span>
+                  </div>
+                  {item.details.map((detail) =>
+                <div key={detail} className="text-xs text-muted-foreground">{detail}</div>
+                )}
+                  {item.note &&
+                <div className="font-highlight font-bold text-foreground whitespace-pre-wrap break-words">{item.note}</div>
+                }
+                </div>
+              )}
+            </div>
+          </div>);
+      })()}
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent
@@ -1737,7 +1763,7 @@ function Page() {
           </TabsContent>
 
           <TabsContent value="reminders" className="space-y-4">
-            <RemindersSection renderContactDetails={(leadId) => <ReminderContactProfile leadId={leadId} />} />
+            <RemindersSection renderContactDetails={(reminder) => <ReminderContactProfile leadId={reminder.leadId} reminder={reminder} />} />
           </TabsContent>
 
           <TabsContent value="whatsapp" className="space-y-4">

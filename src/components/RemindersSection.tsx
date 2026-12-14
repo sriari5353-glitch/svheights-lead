@@ -11,13 +11,15 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CalendarDays, Clock, CheckCircle, AlertCircle, Loader2, MoreVertical, Calendar as CalendarIcon, Check, Trash2, ChevronDown } from "lucide-react";
-import { format, formatDistanceToNow, isAfter, isBefore, addHours } from "date-fns";
+import { format, isAfter, isBefore, addHours } from "date-fns";
+import type { Reminder } from "@/types/crm";
+import { formatSchedule, getOriginalSchedule, getReschedules } from "@/utils/reminderActivity";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Calendar } from "@/components/ui/calendar";
 
 export default function RemindersSection({ renderContactDetails }: {
   /** Renders the saved contact shown under a reminder when it is clicked. */
-  renderContactDetails?: (leadId: string) => React.ReactNode;
+  renderContactDetails?: (reminder: Reminder) => React.ReactNode;
 }) {
   const { reminders, leads, addReminder, deleteReminder, updateReminder } = useCRM();
   const [leadId, setLeadId] = useState<string>("");
@@ -94,7 +96,7 @@ export default function RemindersSection({ renderContactDetails }: {
 
   const openRescheduleDialog = (reminder: any) => {
     setRescheduleReminder(reminder);
-    setNewDateTime(reminder.datetime.slice(0, 16)); // Format for datetime-local input
+    setNewDateTime(format(new Date(reminder.datetime), "yyyy-MM-dd'T'HH:mm")); // local time for the datetime-local input
     setNewMessage(reminder.message);
     setRescheduleDialogOpen(true);
   };
@@ -199,6 +201,9 @@ export default function RemindersSection({ renderContactDetails }: {
     const toggleExpanded = () =>
       setExpandedReminderId((prev) => (prev === reminder.id ? null : reminder.id));
     const highlight = "font-highlight font-bold text-foreground";
+    const subtle = "text-xs font-normal text-muted-foreground";
+    const reschedules = getReschedules(reminder);
+    const createdDate = reminder.createdAt ? new Date(reminder.createdAt) : null;
 
     return (
       <div className="rounded-md border">
@@ -222,14 +227,26 @@ export default function RemindersSection({ renderContactDetails }: {
                 {lead?.name} • {lead?.phone}
               </button>
               <Badge variant={status.variant}>{status.text}</Badge>
+              {reschedules.length > 0 && <Badge variant="outline" className="border-foreground font-bold">RESCHEDULED</Badge>}
               <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
             </div>
-            <div className={`${highlight} uppercase tracking-wide mt-1`}>
-              {format(reminderDate, "d MMMM yyyy")} | {format(reminderDate, "h:mm a")}
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
+              <span className={`${highlight} text-base`}>{format(reminderDate, "d MMMM yyyy")}</span>
+              {createdDate && !isNaN(createdDate.getTime()) && (
+                <span className={subtle}>Created: {format(createdDate, "d MMM yyyy, h:mm a")}</span>
+              )}
             </div>
-            <div className={`${highlight} uppercase tracking-wide`}>
-              {formatDistanceToNow(reminderDate, { addSuffix: true })}
-            </div>
+            <div className={highlight}>{format(reminderDate, "h:mm a")}</div>
+            {reschedules.length > 0 && (
+              <div className="mt-1 space-y-0.5">
+                <div><span className={subtle}>Original Schedule:</span> {formatSchedule(getOriginalSchedule(reminder))}</div>
+                {reschedules.slice(0, -1).map((entry, index) => (
+                  <div key={index}><span className={subtle}>Rescheduled to:</span> {formatSchedule(entry.to)}</div>
+                ))}
+                <div><span className={subtle}>Latest Rescheduled Time:</span> <span className={highlight}>{formatSchedule(reminder.datetime)}</span></div>
+                <div><span className={subtle}>Status:</span> <span className={highlight}>RESCHEDULED</span></div>
+              </div>
+            )}
             {reminder.message && <div className={`${highlight} mt-1 whitespace-pre-wrap break-words`}>{reminder.message}</div>}
           </div>
         </div>
@@ -265,7 +282,7 @@ export default function RemindersSection({ renderContactDetails }: {
       </div>
       {isExpanded && (
         <div className="border-t bg-background p-3 rounded-b-md">
-          {renderContactDetails?.(reminder.leadId)}
+          {renderContactDetails?.(reminder)}
         </div>
       )}
       </div>
@@ -488,7 +505,7 @@ export default function RemindersSection({ renderContactDetails }: {
                 type="datetime-local" 
                 value={newDateTime} 
                 onChange={(e) => setNewDateTime(e.target.value)}
-                min={new Date().toISOString().slice(0, 16)}
+                min={format(new Date(), "yyyy-MM-dd'T'HH:mm")}
               />
             </div>
             <div className="grid gap-2">

@@ -176,6 +176,7 @@ export type Database = {
       }
       leads: {
         Row: {
+          activity: NonNullable<Json>
           created_at: string
           created_by: string
           feedback: string
@@ -192,6 +193,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          activity?: NonNullable<Json>
           created_at?: string
           created_by: string
           feedback?: string
@@ -207,6 +209,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          activity?: NonNullable<Json>
           created_at?: string
           created_by?: string
           feedback?: string
@@ -301,6 +304,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           datetime: string
+          history: NonNullable<Json>
           id: string
           lead_id: string
           message: string
@@ -312,6 +316,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           datetime: string
+          history?: NonNullable<Json>
           id?: string
           lead_id: string
           message: string
@@ -322,6 +327,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           datetime?: string
+          history?: NonNullable<Json>
           id?: string
           lead_id?: string
           message?: string

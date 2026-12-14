@@ -51,24 +51,32 @@ export const normalizeWhatsAppPhone = (phone: string): string => {
   return digits;
 };
 
-/** Direct-chat link (never a share/contact-picker link); the text is added only when a message is given. */
+/**
+ * Official click-to-chat link (https://wa.me/<digits>), which opens the chat with that
+ * number directly; the text is added only when a message is given.
+ */
 export const buildWhatsAppChatUrl = (phone: string, message?: string): string => {
-  const base = `https://api.whatsapp.com/send?phone=${normalizeWhatsAppPhone(phone)}`;
+  const base = `https://wa.me/${normalizeWhatsAppPhone(phone)}`;
   const text = String(message || "").trim();
-  return text ? `${base}&text=${encodeURIComponent(text)}` : base;
+  return text ? `${base}?text=${encodeURIComponent(text)}` : base;
 };
 
 export const buildWhatsAppGreetingUrl = (phone: string, name: string): string =>
   buildWhatsAppChatUrl(phone, `Hello ${String(name || "").trim()}`);
 
-type ClickLikeEvent = { preventDefault: () => void; stopPropagation: () => void };
+type ClickLikeEvent = { stopPropagation: () => void };
 
-/** The one handler every lead-row WhatsApp control uses: stops the row click and opens the direct chat in a new tab. */
-export const openWhatsAppDirectChat = (event: ClickLikeEvent | undefined, phone: string, message?: string): void => {
-  event?.preventDefault();
-  event?.stopPropagation();
-  window.open(buildWhatsAppChatUrl(phone, message), "_blank", "noopener,noreferrer");
-};
+/**
+ * Props for the real <a> link every lead-row WhatsApp control renders. A real link
+ * (not window.open) lets the phone or tablet hand the chat straight to the WhatsApp
+ * app and is never stopped by a popup blocker. The click is kept from reaching the row.
+ */
+export const getWhatsAppLinkProps = (phone: string, message?: string) => ({
+  href: buildWhatsAppChatUrl(phone, message),
+  target: "_blank",
+  rel: "noopener noreferrer",
+  onClick: (event: ClickLikeEvent) => event.stopPropagation(),
+});
 
 /**
  * The first chat opens immediately. Every later chat waits a random whole

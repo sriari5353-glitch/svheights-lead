@@ -29,7 +29,7 @@ import DataUpload, { DownloadDataButton } from "@/components/DataUpload";
 import LeadCategorySelect from "@/components/LeadCategorySelect";
 import { ratingToCategory, categoryBadgeClasses } from "@/utils/ratingUtils";
 import {
-  openWhatsAppDirectChat,
+  getWhatsAppLinkProps,
   filterLeadsByWhatsAppCategories,
   getWhatsAppBroadcastCategories,
   personalizeWhatsAppMessage,
@@ -1102,12 +1102,12 @@ function ContactsSection({ activeFeedbacks, selectedLeadId }: {activeFeedbacks: 
                            <div className="flex items-start gap-3">
                              <div className="flex-1">
                                <div className="flex items-center gap-1">
-                                 <Button variant="ghost" size="icon"
-                                   type="button"
-                                   onClick={(e) => openWhatsAppDirectChat(e, l.phone, `Hello ${l.name}`)}
-                                   className="h-6 w-6 shrink-0 text-success hover:bg-success/10"
-                                   title="Message on WhatsApp">
-                                   <MessageSquare className="h-4 w-4" />
+                                 <Button asChild variant="ghost" size="icon"
+                                   className="h-6 w-6 shrink-0 text-success hover:bg-success/10">
+                                   <a {...getWhatsAppLinkProps(l.phone, `Hello ${l.name}`)}
+                                     title="Message on WhatsApp" aria-label={`Message ${l.name} on WhatsApp`}>
+                                     <MessageSquare className="h-4 w-4" />
+                                   </a>
                                  </Button>
                                  <div className={`rounded px-2 py-1 ${
                           l.feedback === "Prospect" ? "bg-accent text-accent-foreground" :
@@ -1116,10 +1116,9 @@ function ContactsSection({ activeFeedbacks, selectedLeadId }: {activeFeedbacks: 
                           l.feedback === "Rejected" ? "bg-destructive text-destructive-foreground" :
                           ""}`
                           }>
-                                   <button type="button"
-                                     onClick={(e) => openWhatsAppDirectChat(e, l.phone)}
+                                   <a {...getWhatsAppLinkProps(l.phone)}
                                      className="text-left font-medium hover:underline"
-                                     title="Open WhatsApp chat">{l.name}</button>
+                                     title="Open WhatsApp chat">{l.name}</a>
                                  </div>
                                </div>
                                {!l.leadDate && (
@@ -1140,13 +1139,12 @@ function ContactsSection({ activeFeedbacks, selectedLeadId }: {activeFeedbacks: 
 
                                   <Phone className="h-4 w-4 text-primary" />
                                 </button>
-                                <Button variant="ghost" size="icon"
-                              type="button"
-                              onClick={(e) => openWhatsAppDirectChat(e, l.phone)}
-                              className="h-6 w-6 text-success hover:bg-success/10"
-                              title="WhatsApp">
-
-                                  <MessageCircle className="h-4 w-4" />
+                                <Button asChild variant="ghost" size="icon"
+                              className="h-6 w-6 text-success hover:bg-success/10">
+                                  <a {...getWhatsAppLinkProps(l.phone)}
+                                title="WhatsApp" aria-label={`Open WhatsApp chat with ${l.name}`}>
+                                    <MessageCircle className="h-4 w-4" />
+                                  </a>
                                 </Button>
                                   <button
                               onClick={() => setExpandedRows((prev) => ({ ...prev, [l.id]: !prev[l.id] }))}

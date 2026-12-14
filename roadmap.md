@@ -3,3 +3,10 @@
 - [x] One shared action for lead name, greeting button and chat icon; saved number used as-is (formatting removed only).
 - [x] Phones and tablets use the wa.me app link through a real link tap; computers unchanged.
 - [ ] Confirm on a real Android phone and tablet that the chat opens in the WhatsApp app - needs the user's device and WhatsApp account.
+
+# Reminders: highlights and saved contact under each reminder
+
+- [x] Reminder date, time, time remaining and message in black bold Manrope.
+- [x] Clicking a reminder shows the saved contact below it (no jump to Contacts), with WhatsApp, call, edit, category, feedback and add-note actions.
+- [x] Notes and additional details in black bold.
+- [ ] See it signed in - needs the user, signed-in checks are not available for this backend.

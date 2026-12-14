@@ -720,6 +720,220 @@ function NotesCalendarDialog({
 
 }
 
+function parseTimestampedNotes(notes: string) {
+  if (!notes.trim()) return [];
+
+  // Split by double newlines to avoid regex lookahead issues on iPhone/Safari
+  const entries = notes.split(/\n\n/).filter((entry) => entry.trim());
+
+  return entries.map((entry) => {
+    const match = entry.match(/^(\d{1,2}\/\d{1,2}\/\d{4}, \d{1,2}:\d{2}:\d{2} [AP]M):\s*([\s\S]*)$/);
+    if (match) {
+      // Parse d/M/yyyy format manually since JS Date expects M/d/yyyy
+      const parts = match[1].match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}), (.+)$/);
+      let parsedDate: Date;
+      if (parts) {
+        // Try as d/M/yyyy first, fall back to native parsing
+        parsedDate = new Date(`${parts[2]}/${parts[1]}/${parts[3]}, ${parts[4]}`);
+        if (isNaN(parsedDate.getTime())) {
+          parsedDate = new Date(match[1]);
+        }
+      } else {
+        parsedDate = new Date(match[1]);
+      }
+      return {
+        timestamp: match[1],
+        content: match[2].trim(),
+        date: isNaN(parsedDate.getTime()) ? new Date(0) : parsedDate
+      };
+    }
+    // If no timestamp found, treat as legacy note
+    return {
+      timestamp: '',
+      content: entry.trim(),
+      date: new Date(0) // Very old date for sorting
+    };
+  }).sort((a, b) => b.date.getTime() - a.date.getTime()); // Latest first
+}
+
+// Newest note first, entries separated by a blank line (shared by Contacts and Reminders).
+function prependTimestampedNote(existingNotes: string | undefined, newNote: string) {
+  const timestamp = format(new Date(), "d/M/yyyy, h:mm:ss a");
+  const timestampedNote = `${timestamp}: ${newNote.trim()}`;
+  return existingNotes ? `${timestampedNote}\n\n${existingNotes}` : timestampedNote;
+}
+
+// The saved contact shown under a reminder: same data, links and actions as the Contacts list.
+function ReminderContactProfile({ leadId }: {leadId: string;}) {
+  const { leads, updateLead, deleteLead } = useCRM();
+  const [editOpen, setEditOpen] = useState(false);
+  const lead = leads.find((l) => l.id === leadId);
+
+  if (!lead) {
+    return <div className="text-sm text-muted-foreground">This contact is no longer saved.</div>;
+  }
+
+  const notes = parseTimestampedNotes(lead.notes || "");
+  const showDate = (value: string | undefined, pattern: string) => {
+    if (!value) return "—";
+    const d = new Date(value);
+    return isNaN(d.getTime()) ? "—" : format(d, pattern);
+  };
+  const labelClass = "text-xs uppercase tracking-wide text-muted-foreground";
+
+  return (
+    <div className="space-y-3 text-sm" data-testid="reminder-contact-profile">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <div className={labelClass}>Contact Name</div>
+          <div className="flex items-center gap-1">
+            <Button asChild variant="ghost" size="icon" className="h-6 w-6 shrink-0 text-success hover:bg-success/10">
+              <a {...getWhatsAppLinkProps(lead.phone, `Hello ${lead.name}`)}
+                title="Message on WhatsApp" aria-label={`Message ${lead.name} on WhatsApp`}>
+                <MessageSquare className="h-4 w-4" />
+              </a>
+            </Button>
+            <a {...getWhatsAppLinkProps(lead.phone)}
+              className="text-base font-semibold hover:underline" title="Open WhatsApp chat">{lead.name}</a>
+          </div>
+          <div className={labelClass}>Mobile Number</div>
+          <div className="flex items-center gap-1">
+            <span className="font-medium">{lead.phone}</span>
+            <button
+              type="button"
+              onClick={() => window.open(`tel:${lead.phone}`, '_self')}
+              className="p-1 hover:bg-primary/10 rounded transition-colors"
+              title="Call" aria-label={`Call ${lead.name}`}>
+              <Phone className="h-4 w-4 text-primary" />
+            </button>
+            <Button asChild variant="ghost" size="icon" className="h-6 w-6 text-success hover:bg-success/10">
+              <a {...getWhatsAppLinkProps(lead.phone)}
+                title="WhatsApp" aria-label={`Open WhatsApp chat with ${lead.name}`}>
+                <MessageCircle className="h-4 w-4" />
+              </a>
+            </Button>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit Contact</Button>
+          <DoubleConfirmDelete onDelete={() => deleteLead(lead.id)} />
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="space-y-1">
+          <div className={labelClass}>Category</div>
+          <LeadCategorySelect
+            rating={lead.rating || 0}
+            onCategoryChange={(rating, category) => {
+              updateLead({ ...lead, rating });
+              toast({ title: "Category updated", description: `Marked as ${category}` });
+            }}
+            size="sm" />
+        </div>
+        <div className="space-y-1">
+          <div className={labelClass}>Feedback</div>
+          <Select
+            value={lead.feedback || undefined}
+            onValueChange={(value) => {
+              updateLead({ ...lead, feedback: value as Feedback });
+              toast({ title: "Feedback updated", description: `Updated to ${value}` });
+            }}>
+            <SelectTrigger className="h-8 w-[140px]" aria-label="Feedback">
+              <SelectValue placeholder="Feedback" />
+            </SelectTrigger>
+            <SelectContent>
+              {FEEDBACK_OPTIONS.map((option) =>
+              <SelectItem key={option} value={option}>{option}</SelectItem>
+              )}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <div className={labelClass}>Current Status</div>
+          <div className="font-medium">{lead.status || "—"}</div>
+        </div>
+        <div className="space-y-1">
+          <div className={labelClass}>Lead Source</div>
+          <div className="font-medium">{lead.source || "—"}</div>
+        </div>
+        <div className="space-y-1">
+          <div className={labelClass}>Lead Date</div>
+          <div className="font-medium">{showDate(lead.leadDate, "PPP")}</div>
+        </div>
+        <div className="space-y-1">
+          <div className={labelClass}>Created Date</div>
+          <div className="font-medium">{showDate(lead.createdAt, "PPp")}</div>
+        </div>
+        <div className="space-y-1">
+          <div className={labelClass}>Last Edited Date</div>
+          <div className="font-medium">{showDate(lead.updatedAt, "PPp")}</div>
+        </div>
+      </div>
+
+      {lead.sourceDetails &&
+      <div className="space-y-1">
+          <div className={labelClass}>Additional Details</div>
+          <div className="font-highlight font-bold text-foreground whitespace-pre-wrap break-words">{lead.sourceDetails}</div>
+        </div>
+      }
+
+      <div className="space-y-1">
+        <div className="flex items-center gap-2">
+          <div className={labelClass}>Saved Notes</div>
+          <NotesCalendarDialog
+            leadId={lead.id}
+            leadName={lead.name}
+            currentNotes=""
+            onSave={(newNotes) => {
+              if (newNotes.trim()) updateLead({ ...lead, notes: prependTimestampedNote(lead.notes, newNotes) });
+            }} />
+        </div>
+        {notes.length === 0 ?
+        <div className="text-muted-foreground">No notes</div> :
+        <div className="max-h-60 overflow-y-auto space-y-1">
+            {notes.map((note, index) =>
+          <div key={index} className="border-l-2 border-foreground pl-2 py-1">
+                {note.timestamp &&
+            <div className="text-xs text-primary font-medium mb-1">{note.timestamp}</div>
+            }
+                <div className="font-highlight font-bold text-foreground whitespace-pre-wrap break-words">{note.content}</div>
+              </div>
+          )}
+          </div>
+        }
+      </div>
+
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent
+          className="sm:max-w-xl max-h-[90vh]"
+          onInteractOutside={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => e.preventDefault()}>
+          <DialogHeader>
+            <DialogTitle>Edit Lead</DialogTitle>
+          </DialogHeader>
+          <ScrollArea className="max-h-[60vh] pr-4">
+            <LeadForm
+              onSuccess={() => setEditOpen(false)}
+              initialData={{
+                name: lead.name,
+                phone: lead.phone,
+                source: lead.source,
+                sourceDetails: lead.sourceDetails,
+                status: lead.status,
+                notes: lead.notes,
+                feedback: lead.feedback,
+                leadDate: lead.leadDate
+              }}
+              isEditing
+              leadId={lead.id} />
+          </ScrollArea>
+        </DialogContent>
+      </Dialog>
+    </div>);
+
+}
+
 function ContactsSection({ activeFeedbacks, selectedLeadId }: {activeFeedbacks: (Feedback | "ALL")[];selectedLeadId?: string;}) {
   const { leads, deleteLead, updateLead } = useCRM();
   const [selection, setSelection] = useState<Record<string, boolean>>({});
@@ -846,50 +1060,10 @@ function ContactsSection({ activeFeedbacks, selectedLeadId }: {activeFeedbacks: 
 
   const selectedIds = Object.keys(selection).filter((id) => selection[id]);
 
-  const parseTimestampedNotes = (notes: string) => {
-    if (!notes.trim()) return [];
-
-    // Split by double newlines to avoid regex lookahead issues on iPhone/Safari
-    const entries = notes.split(/\n\n/).filter((entry) => entry.trim());
-
-    return entries.map((entry) => {
-      const match = entry.match(/^(\d{1,2}\/\d{1,2}\/\d{4}, \d{1,2}:\d{2}:\d{2} [AP]M):\s*([\s\S]*)$/);
-      if (match) {
-        // Parse d/M/yyyy format manually since JS Date expects M/d/yyyy
-        const parts = match[1].match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}), (.+)$/);
-        let parsedDate: Date;
-        if (parts) {
-          // Try as d/M/yyyy first, fall back to native parsing
-          parsedDate = new Date(`${parts[2]}/${parts[1]}/${parts[3]}, ${parts[4]}`);
-          if (isNaN(parsedDate.getTime())) {
-            parsedDate = new Date(match[1]);
-          }
-        } else {
-          parsedDate = new Date(match[1]);
-        }
-        return {
-          timestamp: match[1],
-          content: match[2].trim(),
-          date: isNaN(parsedDate.getTime()) ? new Date(0) : parsedDate
-        };
-      }
-      // If no timestamp found, treat as legacy note
-      return {
-        timestamp: '',
-        content: entry.trim(),
-        date: new Date(0) // Very old date for sorting
-      };
-    }).sort((a, b) => b.date.getTime() - a.date.getTime()); // Latest first
-  };
-
   const handleNotesUpdate = (leadId: string, newNotes: string) => {
     const lead = leads.find((l) => l.id === leadId);
     if (lead && newNotes.trim()) {
-      const now = new Date();
-      const timestamp = format(now, "d/M/yyyy, h:mm:ss a");
-      const timestampedNote = `${timestamp}: ${newNotes.trim()}`;
-      const updatedNotes = lead.notes ? `${timestampedNote}\n\n${lead.notes}` : timestampedNote;
-      updateLead({ ...lead, notes: updatedNotes });
+      updateLead({ ...lead, notes: prependTimestampedNote(lead.notes, newNotes) });
     }
   };
 
@@ -1563,7 +1737,7 @@ function Page() {
           </TabsContent>
 
           <TabsContent value="reminders" className="space-y-4">
-            <RemindersSection onContactClick={handleContactClick} />
+            <RemindersSection renderContactDetails={(leadId) => <ReminderContactProfile leadId={leadId} />} />
           </TabsContent>
 
           <TabsContent value="whatsapp" className="space-y-4">

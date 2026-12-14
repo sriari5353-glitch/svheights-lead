@@ -10,12 +10,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { CalendarDays, Clock, CheckCircle, AlertCircle, Loader2, MoreVertical, Calendar as CalendarIcon, Check, Trash2 } from "lucide-react";
+import { CalendarDays, Clock, CheckCircle, AlertCircle, Loader2, MoreVertical, Calendar as CalendarIcon, Check, Trash2, ChevronDown } from "lucide-react";
 import { format, formatDistanceToNow, isAfter, isBefore, addHours } from "date-fns";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Calendar } from "@/components/ui/calendar";
 
-export default function RemindersSection({ onContactClick }: { onContactClick?: (leadId: string) => void }) {
+export default function RemindersSection({ renderContactDetails }: {
+  /** Renders the saved contact shown under a reminder when it is clicked. */
+  renderContactDetails?: (leadId: string) => React.ReactNode;
+}) {
   const { reminders, leads, addReminder, deleteReminder, updateReminder } = useCRM();
   const [leadId, setLeadId] = useState<string>("");
   const [when, setWhen] = useState<Date | undefined>(undefined);
@@ -28,6 +31,9 @@ export default function RemindersSection({ onContactClick }: { onContactClick?: 
   const [rescheduleReminder, setRescheduleReminder] = useState<any>(null);
   const [newDateTime, setNewDateTime] = useState<string>("");
   const [newMessage, setNewMessage] = useState<string>("");
+
+  // The reminder whose saved contact is shown below it
+  const [expandedReminderId, setExpandedReminderId] = useState<string | null>(null);
 
   // Bulk delete state for completed reminders
   const [selectedCompleted, setSelectedCompleted] = useState<Record<string, boolean>>({});
@@ -182,13 +188,21 @@ export default function RemindersSection({ onContactClick }: { onContactClick?: 
     }
   };
 
-  const ReminderCard = ({ reminder, showActions = true, showCheckbox = false }: { reminder: any; showActions?: boolean; showCheckbox?: boolean }) => {
+  // A plain render function, not a component: a component declared here would be
+  // recreated on every render and close any dialog open inside the contact details.
+  const renderReminderCard = ({ reminder, showActions = true, showCheckbox = false }: { reminder: any; showActions?: boolean; showCheckbox?: boolean }) => {
     const lead = leads.find((l) => l.id === reminder.leadId);
     const status = getReminderStatus(reminder);
     const StatusIcon = status.icon;
+    const reminderDate = new Date(reminder.datetime);
+    const isExpanded = expandedReminderId === reminder.id;
+    const toggleExpanded = () =>
+      setExpandedReminderId((prev) => (prev === reminder.id ? null : reminder.id));
+    const highlight = "font-highlight font-bold text-foreground";
 
     return (
-      <div className="flex items-center justify-between p-3 rounded-md border">
+      <div className="rounded-md border">
+      <div className="flex items-center justify-between p-3">
         <div className="flex items-center gap-3 flex-1">
           {showCheckbox && (
             <Checkbox
@@ -196,22 +210,27 @@ export default function RemindersSection({ onContactClick }: { onContactClick?: 
               onCheckedChange={(checked) => toggleCompletedSelection(reminder.id, Boolean(checked))}
             />
           )}
-          <div className="text-sm flex-1">
+          <div className="text-sm flex-1 cursor-pointer" onClick={toggleExpanded}>
             <div className="font-medium flex items-center gap-2">
               <StatusIcon className="h-4 w-4" />
               <button 
-                onClick={() => onContactClick?.(reminder.leadId)}
-                className="hover:underline hover:text-primary cursor-pointer"
+                type="button"
+                aria-expanded={isExpanded}
+                onClick={(e) => { e.stopPropagation(); toggleExpanded(); }}
+                className="hover:underline hover:text-primary cursor-pointer text-left"
               >
                 {lead?.name} • {lead?.phone}
               </button>
               <Badge variant={status.variant}>{status.text}</Badge>
+              <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
             </div>
-            <div className="text-muted-foreground mt-1">
-              {format(new Date(reminder.datetime), "PPp")} 
-              <span className="ml-2">({formatDistanceToNow(new Date(reminder.datetime), { addSuffix: true })})</span>
+            <div className={`${highlight} uppercase tracking-wide mt-1`}>
+              {format(reminderDate, "d MMMM yyyy")} | {format(reminderDate, "h:mm a")}
             </div>
-            {reminder.message && <div className="text-muted-foreground italic mt-1">"{reminder.message}"</div>}
+            <div className={`${highlight} uppercase tracking-wide`}>
+              {formatDistanceToNow(reminderDate, { addSuffix: true })}
+            </div>
+            {reminder.message && <div className={`${highlight} mt-1 whitespace-pre-wrap break-words`}>{reminder.message}</div>}
           </div>
         </div>
         {showActions && !reminder.notified && (
@@ -243,6 +262,12 @@ export default function RemindersSection({ onContactClick }: { onContactClick?: 
             Remove
           </Button>
         )}
+      </div>
+      {isExpanded && (
+        <div className="border-t bg-background p-3 rounded-b-md">
+          {renderContactDetails?.(reminder.leadId)}
+        </div>
+      )}
       </div>
     );
   };
@@ -378,7 +403,7 @@ export default function RemindersSection({ onContactClick }: { onContactClick?: 
               <div className="space-y-2">
                 {overdue.map((r) => (
                   <div key={r.id} className="border border-red-200 bg-red-50 rounded-md">
-                    <ReminderCard reminder={r} />
+                    {renderReminderCard({ reminder: r })}
                   </div>
                 ))}
               </div>
@@ -394,7 +419,7 @@ export default function RemindersSection({ onContactClick }: { onContactClick?: 
               </div>
               <div className="space-y-2">
                 {upcoming.map((r) => (
-                  <ReminderCard key={r.id} reminder={r} />
+                  <React.Fragment key={r.id}>{renderReminderCard({ reminder: r })}</React.Fragment>
                 ))}
               </div>
             </div>
@@ -432,7 +457,7 @@ export default function RemindersSection({ onContactClick }: { onContactClick?: 
               <div className="space-y-2 max-h-96 overflow-auto">
                 {completed.map((r) => (
                   <div key={r.id} className="border border-green-200 bg-green-50 rounded-md opacity-75">
-                    <ReminderCard reminder={r} showActions={false} showCheckbox={true} />
+                    {renderReminderCard({ reminder: r, showActions: false, showCheckbox: true })}
                   </div>
                 ))}
               </div>

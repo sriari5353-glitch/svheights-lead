@@ -1,6 +1,5 @@
-# WhatsApp Bulk Sender
+# Device-aware WhatsApp Links
 
-- [x] Add Cold, Warm, Hot, and Uncategorized checkboxes to choose broadcast recipients.
-- [x] Personalize `{name}` for each lead and show a live message preview.
-- [x] Stagger Send now delivery with a random 5–20 second gap between chats.
-- [x] Verify the category, personalization, and delay rules with six passing tests and a clean build.
+- [x] Route lead-name, greeting, and chat links to the app on mobile and WhatsApp Web on desktop.
+- [x] Test device detection, recipient normalization, message encoding, and click isolation (25 tests pass; preview build OK).
+- [ ] Verify real signed-in lead clicks and phone-app handoff — blocked: this user-managed Supabase backend cannot provide a test session, and native WhatsApp is unavailable in the sandbox.

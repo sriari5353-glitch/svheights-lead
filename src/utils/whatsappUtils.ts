@@ -51,29 +51,48 @@ export const normalizeWhatsAppPhone = (phone: string): string => {
   return digits;
 };
 
-/**
- * Official click-to-chat link (https://wa.me/<digits>), which opens the chat with that
- * number directly; the text is added only when a message is given.
- */
-export const buildWhatsAppChatUrl = (phone: string, message?: string): string => {
-  const base = `https://wa.me/${normalizeWhatsAppPhone(phone)}`;
-  const text = String(message || "").trim();
-  return text ? `${base}?text=${encodeURIComponent(text)}` : base;
+export type WhatsAppDevice = "mobile" | "desktop" | "universal";
+
+/** Includes iPads that advertise a desktop browser user agent. */
+export const getWhatsAppDevice = (
+  browser: { userAgent: string; maxTouchPoints?: number } | undefined =
+    typeof navigator === "undefined" ? undefined : navigator,
+): WhatsAppDevice => {
+  if (!browser) return "desktop";
+  return /Android|iPhone|iPad|iPod/i.test(browser.userAgent) ||
+    (/Macintosh/i.test(browser.userAgent) && (browser.maxTouchPoints ?? 0) > 1)
+    ? "mobile" : "desktop";
 };
 
-export const buildWhatsAppGreetingUrl = (phone: string, name: string): string =>
-  buildWhatsAppChatUrl(phone, `Hello ${String(name || "").trim()}`);
+/** Bypass the landing page while keeping the recipient in every destination. */
+export const buildWhatsAppChatUrl = (
+  phone: string,
+  message?: string,
+  device: WhatsAppDevice = getWhatsAppDevice(),
+): string => {
+  const number = normalizeWhatsAppPhone(phone);
+  const base = device === "mobile" ? `whatsapp://send?phone=${number}`
+    : device === "desktop" ? `https://web.whatsapp.com/send?phone=${number}`
+    : `https://wa.me/${number}`;
+  const text = String(message || "").trim();
+  return text ? `${base}${device === "universal" ? "?" : "&"}text=${encodeURIComponent(text)}` : base;
+};
+
+export const buildWhatsAppGreetingUrl = (phone: string, name: string, device?: WhatsAppDevice): string =>
+  buildWhatsAppChatUrl(phone, `Hello ${String(name || "").trim()}`, device);
 
 type ClickLikeEvent = { stopPropagation: () => void };
 
 /**
  * Props for the real <a> link every lead-row WhatsApp control renders. A real link
- * (not window.open) lets the phone or tablet hand the chat straight to the WhatsApp
- * app and is never stopped by a popup blocker. The click is kept from reaching the row.
+ * (not window.open) preserves native navigation. Mobile links use the current
+ * window for app handoff; desktop links open WhatsApp Web in a new tab.
  */
-export const getWhatsAppLinkProps = (phone: string, message?: string) => ({
-  href: buildWhatsAppChatUrl(phone, message),
-  target: "_blank",
+export const getWhatsAppLinkProps = (
+  phone: string, message?: string, device: WhatsAppDevice = getWhatsAppDevice(),
+) => ({
+  href: buildWhatsAppChatUrl(phone, message, device),
+  target: device === "mobile" ? "_self" : "_blank",
   rel: "noopener noreferrer",
   onClick: (event: ClickLikeEvent) => event.stopPropagation(),
 });
